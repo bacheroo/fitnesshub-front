@@ -1,29 +1,62 @@
-import { useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { useAuth } from '@/auth/AuthProvider'
+import { Spinner } from '@/components/ui'
 
-type Status = 'checking' | 'ok' | 'error'
+const Login = lazy(() => import('@/pages/auth/Login'))
+const Register = lazy(() => import('@/pages/auth/Register'))
+const ForgotPassword = lazy(() => import('@/pages/auth/ForgotPassword'))
+const ResetPassword = lazy(() => import('@/pages/auth/ResetPassword'))
+const Legal = lazy(() => import('@/pages/auth/Legal'))
+const Home = lazy(() => import('@/pages/Home'))
 
-/** Página provisional: comprueba que la aplicación arranca y que llega a Supabase. */
-export default function App() {
-  const [status, setStatus] = useState<Status>('checking')
-
-  useEffect(() => {
-    // Leer la sesión no requiere estar registrado: si responde, el cliente está bien configurado.
-    supabase.auth
-      .getSession()
-      .then(({ error }) => setStatus(error ? 'error' : 'ok'))
-      .catch(() => setStatus('error'))
-  }, [])
-
+function FullScreenLoader() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-      <h1 className="text-4xl font-extrabold tracking-tight text-brand-700">FitnessHub</h1>
-      <p className="text-muted">Entrenamiento, nutrición y progreso en un solo lugar.</p>
-      <p className="text-sm" role="status">
-        {status === 'checking' && 'Comprobando la conexión con Supabase…'}
-        {status === 'ok' && 'Conexión con Supabase correcta.'}
-        {status === 'error' && 'No se ha podido conectar con Supabase. Revisa .env.local.'}
-      </p>
-    </main>
+    <div className="flex min-h-dvh items-center justify-center">
+      <Spinner />
+    </div>
+  )
+}
+
+/** Solo para usuarios sin sesión (login, registro…). */
+function PublicOnly({ children }: { children: ReactNode }) {
+  const { session, loading, recovery } = useAuth()
+  if (loading) return <FullScreenLoader />
+  if (session && !recovery) return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
+/** Requiere sesión iniciada y perfil cargado. */
+function Protected({ children }: { children: ReactNode }) {
+  const { session, profile, loading, recovery } = useAuth()
+  const location = useLocation()
+  if (loading) return <FullScreenLoader />
+  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (recovery) return <Navigate to="/restablecer" replace />
+  if (!profile) return <FullScreenLoader />
+  return <>{children}</>
+}
+
+export default function App() {
+  return (
+    <Suspense fallback={<FullScreenLoader />}>
+      <Routes>
+        <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+        <Route path="/registro" element={<PublicOnly><Register /></PublicOnly>} />
+        <Route path="/recuperar" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
+        <Route path="/restablecer" element={<ResetPassword />} />
+        <Route path="/privacidad" element={<Legal />} />
+        {/* El enlace de confirmación del correo lleva aquí; de momento, al inicio. */}
+        <Route path="/bienvenida" element={<Navigate to="/" replace />} />
+        <Route
+          path="/*"
+          element={
+            <Protected>
+              <Home />
+            </Protected>
+          }
+        />
+      </Routes>
+    </Suspense>
   )
 }
