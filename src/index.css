@@ -2,14 +2,59 @@
 
 @theme {
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-brand-50: #e9f6f0;
+  --color-brand-100: #cdebdd;
+  --color-brand-200: #9dd7bd;
+  --color-brand-500: #14a374;
+  --color-brand-600: #0e8a63;
   --color-brand-700: #0b6e4f;
+  --color-brand-800: #08573f;
+  --color-brand-900: #063f2e;
+
+  --color-accent-100: #ffe7df;
+  --color-accent-500: #ff7a59;
+  --color-accent-700: #b8431f;
+
   --color-ink: #0f1a17;
   --color-muted: #56655f;
+  --color-line: #e2e8e5;
   --color-canvas: #f4f6f5;
+  --color-surface: #ffffff;
+
+  --color-danger-50: #fdecec;
+  --color-danger-600: #c62828;
+  --color-warn-50: #fff6e0;
+  --color-warn-700: #8a5a00;
+
+  --radius-card: 1rem;
 }
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
   body {
     @apply bg-canvas text-ink font-sans antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-600;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
