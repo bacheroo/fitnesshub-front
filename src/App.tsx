@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthProvider'
+import { AppShell } from '@/components/layout/AppShell'
 import { Spinner } from '@/components/ui'
 
 const Login = lazy(() => import('@/pages/auth/Login'))
@@ -8,7 +9,12 @@ const Register = lazy(() => import('@/pages/auth/Register'))
 const ForgotPassword = lazy(() => import('@/pages/auth/ForgotPassword'))
 const ResetPassword = lazy(() => import('@/pages/auth/ResetPassword'))
 const Legal = lazy(() => import('@/pages/auth/Legal'))
+
+const Onboarding = lazy(() => import('@/pages/common/Onboarding'))
 const Home = lazy(() => import('@/pages/Home'))
+const ProfilePage = lazy(() => import('@/pages/common/Profile'))
+const SettingsPage = lazy(() => import('@/pages/common/Settings'))
+const NotFound = lazy(() => import('@/pages/common/NotFound'))
 
 function FullScreenLoader() {
   return (
@@ -26,15 +32,30 @@ function PublicOnly({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-/** Requiere sesión iniciada y perfil cargado. */
-function Protected({ children }: { children: ReactNode }) {
+/** Requiere sesión y perfil; fuerza el onboarding la primera vez. */
+function Protected({ children, allowIncomplete = false }: { children: ReactNode; allowIncomplete?: boolean }) {
   const { session, profile, loading, recovery } = useAuth()
   const location = useLocation()
   if (loading) return <FullScreenLoader />
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (recovery) return <Navigate to="/restablecer" replace />
   if (!profile) return <FullScreenLoader />
+  if (!profile.onboarding_completed && !allowIncomplete) return <Navigate to="/bienvenida" replace />
   return <>{children}</>
+}
+
+/** Rutas de la aplicación. De momento, las comunes a entrenador y cliente. */
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<Home />} />
+        <Route path="perfil" element={<ProfilePage />} />
+        <Route path="configuracion" element={<SettingsPage />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  )
 }
 
 export default function App() {
@@ -46,13 +67,19 @@ export default function App() {
         <Route path="/recuperar" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
         <Route path="/restablecer" element={<ResetPassword />} />
         <Route path="/privacidad" element={<Legal />} />
-        {/* El enlace de confirmación del correo lleva aquí; de momento, al inicio. */}
-        <Route path="/bienvenida" element={<Navigate to="/" replace />} />
+        <Route
+          path="/bienvenida"
+          element={
+            <Protected allowIncomplete>
+              <Onboarding />
+            </Protected>
+          }
+        />
         <Route
           path="/*"
           element={
             <Protected>
-              <Home />
+              <AppRoutes />
             </Protected>
           }
         />

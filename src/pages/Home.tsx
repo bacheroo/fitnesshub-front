@@ -1,26 +1,45 @@
-import { LogOut } from 'lucide-react'
-import { useAuth, useMe } from '@/auth/AuthProvider'
-import { Logo } from '@/components/layout/Logo'
-import { Button, Card } from '@/components/ui'
+import { Link2 } from 'lucide-react'
+import { useMyTrainer } from '@/api/people'
+import { useMe } from '@/auth/AuthProvider'
+import { InviteCard } from '@/components/InviteCard'
+import { Alert, ButtonLink, Card, PageHeader } from '@/components/ui'
+import { formatLong } from '@/lib/format'
 
-/** Inicio provisional: confirma que la sesión funciona mientras se construye la aplicación. */
+/**
+ * Inicio provisional mientras se construyen los paneles: saludo, códigos de invitación
+ * para el entrenador y estado del vínculo para el cliente.
+ */
 export default function Home() {
   const me = useMe()
-  const { signOut } = useAuth()
+  const isTrainer = me.role === 'trainer'
+  const { data: trainer, isLoading } = useMyTrainer(isTrainer ? undefined : me.id)
+  const firstName = me.full_name.split(' ')[0]
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
-      <Logo />
-      <Card className="flex flex-col gap-4 p-6">
-        <div>
-          <p className="text-sm text-muted">Has iniciado sesión como</p>
-          <p className="text-xl font-bold">{me.full_name || 'Sin nombre'}</p>
-          <p className="text-sm text-muted">{me.role === 'trainer' ? 'Entrenador/a' : 'Cliente'}</p>
-        </div>
-        <Button variant="secondary" onClick={signOut}>
-          <LogOut className="size-4" /> Cerrar sesión
-        </Button>
-      </Card>
-    </main>
+    <>
+      <PageHeader
+        title={`Hola${firstName ? `, ${firstName}` : ''}`}
+        subtitle={<span className="inline-block first-letter:uppercase">{formatLong(new Date())}</span>}
+      />
+      <div className="flex flex-col gap-6">
+        {isTrainer ? (
+          <InviteCard />
+        ) : isLoading ? null : trainer ? (
+          <Card className="p-5">
+            <p className="text-sm text-muted">Tu entrenador/a</p>
+            <p className="text-lg font-bold">{trainer.trainer.full_name}</p>
+          </Card>
+        ) : (
+          <Alert tone="info">
+            <span className="flex flex-wrap items-center justify-between gap-3">
+              <span>Aún no estás vinculado con un entrenador/a. Introduce su código de invitación para recibir tu plan.</span>
+              <ButtonLink to="/perfil" size="sm">
+                <Link2 className="size-4" /> Vincular
+              </ButtonLink>
+            </span>
+          </Alert>
+        )}
+      </div>
+    </>
   )
 }
