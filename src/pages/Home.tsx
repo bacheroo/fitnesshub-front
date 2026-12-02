@@ -9,7 +9,7 @@ export default function Home() {
 
   return (
     <>
-      <PageHeader title={`Hola${firstName ? `, ${firstName}` : ''}`} subtitle={formatLong(new Date())} />
+      <PageHeader title={`Hola${firstName ? `, ${firstName}` : ''}`} subtitle={<span className="inline-block first-letter:uppercase">{formatLong(new Date())}</span>} />
       <Card className="p-5">
         <p className="text-sm text-muted">
           {me.role === 'trainer'
