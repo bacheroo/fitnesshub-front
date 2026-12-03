@@ -14,7 +14,10 @@ const Onboarding = lazy(() => import('@/pages/common/Onboarding'))
 const Home = lazy(() => import('@/pages/Home'))
 const ProfilePage = lazy(() => import('@/pages/common/Profile'))
 const SettingsPage = lazy(() => import('@/pages/common/Settings'))
+const ExerciseDetail = lazy(() => import('@/pages/common/ExerciseDetail'))
 const NotFound = lazy(() => import('@/pages/common/NotFound'))
+
+const ExerciseLibrary = lazy(() => import('@/pages/trainer/ExerciseLibrary'))
 
 function FullScreenLoader() {
   return (
@@ -44,8 +47,23 @@ function Protected({ children, allowIncomplete = false }: { children: ReactNode;
   return <>{children}</>
 }
 
-/** Rutas de la aplicación. De momento, las comunes a entrenador y cliente. */
+/** Rutas de la aplicación según el rol. */
 function AppRoutes() {
+  const { profile } = useAuth()
+  if (profile?.role === 'trainer') {
+    return (
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<Home />} />
+          <Route path="ejercicios" element={<ExerciseLibrary />} />
+          <Route path="ejercicios/:exerciseId" element={<ExerciseDetail />} />
+          <Route path="perfil" element={<ProfilePage />} />
+          <Route path="configuracion" element={<SettingsPage />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    )
+  }
   return (
     <Routes>
       <Route element={<AppShell />}>
