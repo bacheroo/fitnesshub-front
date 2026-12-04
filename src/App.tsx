@@ -17,6 +17,8 @@ const SettingsPage = lazy(() => import('@/pages/common/Settings'))
 const ExerciseDetail = lazy(() => import('@/pages/common/ExerciseDetail'))
 const NotFound = lazy(() => import('@/pages/common/NotFound'))
 
+const ClientList = lazy(() => import('@/pages/trainer/ClientList'))
+const ClientDetail = lazy(() => import('@/pages/trainer/ClientDetail'))
 const ExerciseLibrary = lazy(() => import('@/pages/trainer/ExerciseLibrary'))
 
 function FullScreenLoader() {
@@ -55,6 +57,8 @@ function AppRoutes() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<Home />} />
+          <Route path="clientes" element={<ClientList />} />
+          <Route path="clientes/:clientId" element={<ClientDetail />} />
           <Route path="ejercicios" element={<ExerciseLibrary />} />
           <Route path="ejercicios/:exerciseId" element={<ExerciseDetail />} />
           <Route path="perfil" element={<ProfilePage />} />

@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { Dumbbell, Home, LogOut, Menu, Settings, User, X, type LucideIcon } from 'lucide-react'
+import { Dumbbell, Home, LogOut, Menu, Settings, User, Users, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth, useMe } from '@/auth/AuthProvider'
@@ -16,6 +16,7 @@ interface NavItem {
 // El menú crece a medida que se añaden secciones.
 const TRAINER_NAV: NavItem[] = [
   { to: '/', label: 'Inicio', icon: Home, mobile: true },
+  { to: '/clientes', label: 'Clientes', icon: Users, mobile: true },
   { to: '/ejercicios', label: 'Ejercicios', icon: Dumbbell, mobile: true },
 ]
 
