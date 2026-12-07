@@ -156,3 +156,40 @@ export function ExerciseLibraryPanel({
     </section>
   )
 }
+
+/** Series totales por grupo muscular (principal = 1, secundario = 0,5). */
+export function muscleVolume(items: { sets: number; exercise?: Exercise | null }[]) {
+  const map = new Map<string, number>()
+  for (const it of items) {
+    if (!it.exercise) continue
+    map.set(it.exercise.primary_muscle, (map.get(it.exercise.primary_muscle) ?? 0) + it.sets)
+    for (const m of it.exercise.secondary_muscles) map.set(m, (map.get(m) ?? 0) + it.sets * 0.5)
+  }
+  return [...map.entries()].sort((a, b) => b[1] - a[1])
+}
+
+export function MuscleSummary({ items }: { items: { sets: number; exercise?: Exercise | null }[] }) {
+  const rows = muscleVolume(items)
+  const max = rows[0]?.[1] ?? 1
+  if (!rows.length) return <p className="text-sm text-muted">Añade ejercicios para ver el reparto por músculo.</p>
+  return (
+    <div>
+      <div className="mb-2 flex justify-between text-xs font-semibold text-muted">
+        <span>Músculo</span>
+        <span>Series</span>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {rows.map(([m, sets]) => (
+          <li key={m} className="grid grid-cols-[6.5rem_1fr_2rem] items-center gap-2 text-sm">
+            <span className="truncate">{MUSCLES[m] ?? m}</span>
+            <span className="h-2.5 rounded-full bg-canvas">
+              <span className="block h-full rounded-full bg-brand-600" style={{ width: `${(sets / max) * 100}%` }} />
+            </span>
+            <span className="text-right text-muted tabular-nums">{Number.isInteger(sets) ? sets : sets.toFixed(1)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-muted">Los músculos secundarios cuentan como media serie.</p>
+    </div>
+  )
+}
