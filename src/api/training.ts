@@ -1,9 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { unwrap } from '@/lib/errors'
 import { toISODate } from '@/lib/format'
-import { mesoEnd, mesoStart, mesoWeek, sortDays } from '@/lib/mesocycle'
+import { sortDays } from '@/lib/mesocycle'
 import { supabase } from '@/lib/supabase'
-import type { Exercise, Routine, RoutineAssignment, RoutineDay, RoutineExerciseWithExercise, SessionSet, WeekTarget, WorkoutSession } from '@/lib/types'
+import type {
+  Exercise,
+  Routine,
+  RoutineAssignment,
+  RoutineDay,
+  RoutineDaySkip,
+  RoutineExerciseWithExercise,
+  RoutineSessionRef,
+  SessionSet,
+  WeekTarget,
+  WorkoutSession,
+} from '@/lib/types'
 
 // ---------------------------------------------------------------------------
 // Ejercicios
@@ -59,6 +70,10 @@ export interface RoutineDayWithItems extends RoutineDay {
 /** Mesociclo con sus días y, en cada día, sus ejercicios con los objetivos por semana. */
 export interface RoutineWithDays extends Routine {
   days: RoutineDayWithItems[]
+  /** Sesiones registradas: determinan la semana y el día en curso */
+  sessions: RoutineSessionRef[]
+  /** Días saltados por el entrenador */
+  skips: RoutineDaySkip[]
 }
 
 /** Mesociclo visto por el entrenador: incluye su programación (inicio y fin), si la tiene. */
@@ -66,7 +81,7 @@ export interface TrainerRoutine extends RoutineWithDays {
   schedule: RoutineAssignment | null
 }
 
-const ROUTINE_SELECT = '*, days:routine_days(*, items:routine_exercises(*, exercise:exercises(*)))'
+const ROUTINE_SELECT = '*, days:routine_days(*, items:routine_exercises(*, exercise:exercises(*))), sessions:workout_sessions(id, day_id, week, performed_on), skips:routine_day_skips(id, day_id, week, created_at)'
 const TRAINER_ROUTINE_SELECT = `${ROUTINE_SELECT}, schedule:routine_assignments(*)`
 
 function sortRoutine<T extends RoutineWithDays>(r: T): T {
@@ -107,8 +122,7 @@ export function useRoutine(id: string | undefined) {
 
 /**
  * Guarda la programación del mesociclo de un cliente (o la elimina si es una plantilla).
- * Empieza el lunes de la semana elegida, el fin sale de las semanas y los días de la semana,
- * de los días del mesociclo.
+ * La fecha de fin la calcula la base de datos cuando se completan todas las sesiones.
  */
 async function saveRoutineSchedule(routine: Routine, startDate: string | null, weekdays: number[]) {
   if (routine.client_id && startDate) {
@@ -119,8 +133,7 @@ async function saveRoutineSchedule(routine: Routine, startDate: string | null, w
           trainer_id: routine.trainer_id,
           client_id: routine.client_id,
           days_of_week: [...new Set(weekdays)].sort(),
-          start_date: mesoStart(startDate),
-          end_date: mesoEnd(startDate, routine.weeks),
+          start_date: startDate,
         },
         { onConflict: 'routine_id' },
       ),
@@ -259,9 +272,6 @@ export interface AssignmentWithRoutine extends RoutineAssignment {
   routine: RoutineWithDays
 }
 
-/** Semana del mesociclo asignado en una fecha. */
-export const assignmentWeek = (a: AssignmentWithRoutine, date: string = toISODate()) => mesoWeek(a.start_date, a.routine.weeks, date)
-
 export function useRoutineAssignments(filter: { clientId?: string; routineId?: string }) {
   return useQuery({
     queryKey: ['routine-assignments', filter],
@@ -309,12 +319,20 @@ export function useSessions(clientId: string | undefined, opts: { from?: string;
   })
 }
 
+/** Las sesiones determinan el progreso del mesociclo: hay que refrescar también sus vistas. */
+function invalidateSessions(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: ['sessions'] })
+  qc.invalidateQueries({ queryKey: ['routine-assignments'] })
+  qc.invalidateQueries({ queryKey: ['routines'] })
+  qc.invalidateQueries({ queryKey: ['routine'] })
+}
+
 export function useLogSession() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (input: {
       session: Omit<WorkoutSession, 'id' | 'created_at'>
-      sets: Omit<SessionSet, 'id' | 'session_id' | 'rir'>[]
+      sets: Omit<SessionSet, 'id' | 'session_id'>[]
     }) => {
       const session = unwrap(await supabase.from('workout_sessions').insert(input.session).select().single()) as WorkoutSession
       if (input.sets.length) {
@@ -326,7 +344,42 @@ export function useLogSession() {
       }
       return session
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['sessions'] }),
+    onSuccess: () => invalidateSessions(qc),
+  })
+}
+
+/** Corrige una sesión ya registrada: primero añade las series nuevas y luego quita las antiguas para no perder datos si algo falla. */
+export function useUpdateSession() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: {
+      id: string
+      oldSetIds: string[]
+      session: Pick<WorkoutSession, 'performed_on' | 'perceived_effort' | 'notes'>
+      sets: Omit<SessionSet, 'id' | 'session_id'>[]
+    }) => {
+      unwrap(await supabase.from('workout_sessions').update(input.session).eq('id', input.id))
+      if (input.sets.length) unwrap(await supabase.from('session_sets').insert(input.sets.map((s) => ({ ...s, session_id: input.id }))))
+      if (input.oldSetIds.length) unwrap(await supabase.from('session_sets').delete().in('id', input.oldSetIds))
+    },
+    onSuccess: () => invalidateSessions(qc),
+  })
+}
+
+/** El entrenador salta un día de una semana para que el mesociclo pueda seguir. */
+export function useSkipDay() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { routine_id: string; day_id: string; week: number }) => unwrap(await supabase.from('routine_day_skips').insert(input)),
+    onSuccess: () => invalidateSessions(qc),
+  })
+}
+
+export function useUndoSkip() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('routine_day_skips').delete().eq('id', id)),
+    onSuccess: () => invalidateSessions(qc),
   })
 }
 
@@ -334,6 +387,6 @@ export function useDeleteSession() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => unwrap(await supabase.from('workout_sessions').delete().eq('id', id)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['sessions'] }),
+    onSuccess: () => invalidateSessions(qc),
   })
 }

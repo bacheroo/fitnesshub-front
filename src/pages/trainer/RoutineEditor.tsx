@@ -12,8 +12,8 @@ import { Alert, Button, Card, ErrorState, Field, IconButton, Input, Modal, PageH
 import { useToast } from '@/components/ui/toast'
 import { WEEKDAYS, WEEKDAYS_LONG } from '@/lib/constants'
 import { friendlyError } from '@/lib/errors'
-import { formatLong, numOrNull, parseISODate, toISODate } from '@/lib/format'
-import { applyProgression, dayLetter, DEFAULT_PROGRESSION, MAX_WEEKS, mesoEnd, mesoStart, type Progression } from '@/lib/mesocycle'
+import { numOrNull, toISODate } from '@/lib/format'
+import { applyProgression, dayLetter, DEFAULT_PROGRESSION, MAX_WEEKS, type Progression } from '@/lib/mesocycle'
 import type { Exercise, WeekTarget } from '@/lib/types'
 
 // ---------------------------------------------------------------------------
@@ -482,7 +482,6 @@ export default function RoutineEditor() {
   if (routineId && (error || !routine)) return <ErrorState error={friendlyError(error)} onRetry={() => refetch()} />
 
   const usedWeekdays = new Set(days.filter((d) => d.key !== active?.key).map((d) => d.weekday))
-  const startMonday = mesoStart(start || toISODate())
   const weekNumbers = Array.from({ length: weeks }, (_, i) => i + 1)
 
   return (
@@ -545,9 +544,9 @@ export default function RoutineEditor() {
             </Field>
             {owner && (
               <Field
-                label="Semana de inicio"
+                label="Fecha de inicio"
                 className="sm:col-span-2"
-                hint={`Del ${formatLong(parseISODate(startMonday))} al ${formatLong(parseISODate(mesoEnd(startMonday, weeks)))}. Las semanas van de lunes a domingo.`}
+                hint="El cliente pasa a la semana siguiente al completar todos los días de la semana en curso."
               >
                 {(p) => (
                   <Input
