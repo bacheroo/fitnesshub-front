@@ -29,7 +29,7 @@ export default function ExerciseDetail() {
       toast.success('Ejercicio eliminado')
       navigate('/ejercicios')
     } catch (err) {
-      toast.error(friendlyError(err))
+      toast.error((err as { code?: string }).code === '23503' ? 'No se puede eliminar: está incluido en alguna rutina.' : friendlyError(err))
     }
   }
 
