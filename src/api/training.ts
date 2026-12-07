@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { unwrap } from '@/lib/errors'
 import { toISODate } from '@/lib/format'
-import { mesoEnd, mesoStart, sortDays } from '@/lib/mesocycle'
+import { mesoEnd, mesoStart, mesoWeek, sortDays } from '@/lib/mesocycle'
 import { supabase } from '@/lib/supabase'
-import type { Exercise, Routine, RoutineAssignment, RoutineDay, RoutineExerciseWithExercise, WeekTarget } from '@/lib/types'
+import type { Exercise, Routine, RoutineAssignment, RoutineDay, RoutineExerciseWithExercise, SessionSet, WeekTarget, WorkoutSession } from '@/lib/types'
 
 // ---------------------------------------------------------------------------
 // Ejercicios
@@ -246,6 +246,94 @@ export function useDeleteRoutine() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => unwrap(await supabase.from('routines').delete().eq('id', id)),
-    onSuccess: () => qc.invalidateQueries(),
+    // El mesociclo borrado no se vuelve a pedir: ya no existe.
+    onSuccess: (_d, id) => qc.invalidateQueries({ predicate: (q) => !(q.queryKey[0] === 'routine' && q.queryKey[1] === id) }),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Asignación de rutinas
+// ---------------------------------------------------------------------------
+
+export interface AssignmentWithRoutine extends RoutineAssignment {
+  routine: RoutineWithDays
+}
+
+/** Semana del mesociclo asignado en una fecha. */
+export const assignmentWeek = (a: AssignmentWithRoutine, date: string = toISODate()) => mesoWeek(a.start_date, a.routine.weeks, date)
+
+export function useRoutineAssignments(filter: { clientId?: string; routineId?: string }) {
+  return useQuery({
+    queryKey: ['routine-assignments', filter],
+    enabled: !!(filter.clientId || filter.routineId),
+    queryFn: async () => {
+      let q = supabase
+        .from('routine_assignments')
+        .select(`*, routine:routines(${ROUTINE_SELECT})`)
+        .order('start_date', { ascending: false })
+      if (filter.clientId) q = q.eq('client_id', filter.clientId)
+      if (filter.routineId) q = q.eq('routine_id', filter.routineId)
+      const rows = unwrap(await q) as AssignmentWithRoutine[]
+      return rows.filter((r) => r.routine).map((r) => ({ ...r, routine: sortRoutine(r.routine) }))
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Sesiones de entrenamiento
+// ---------------------------------------------------------------------------
+
+export interface SessionWithSets extends WorkoutSession {
+  sets: SessionSet[]
+}
+
+export function useSessions(clientId: string | undefined, opts: { from?: string; limit?: number } = {}) {
+  return useQuery({
+    queryKey: ['sessions', clientId, opts],
+    enabled: !!clientId,
+    queryFn: async () => {
+      let q = supabase
+        .from('workout_sessions')
+        .select('*, sets:session_sets(*)')
+        .eq('client_id', clientId!)
+        .order('performed_on', { ascending: false })
+        .order('created_at', { ascending: false })
+      if (opts.from) q = q.gte('performed_on', opts.from)
+      if (opts.limit) q = q.limit(opts.limit)
+      const rows = unwrap(await q) as SessionWithSets[]
+      return rows.map((s) => ({
+        ...s,
+        sets: [...s.sets].sort((a, b) => a.exercise_name.localeCompare(b.exercise_name) || a.set_number - b.set_number),
+      }))
+    },
+  })
+}
+
+export function useLogSession() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: {
+      session: Omit<WorkoutSession, 'id' | 'created_at'>
+      sets: Omit<SessionSet, 'id' | 'session_id' | 'rir'>[]
+    }) => {
+      const session = unwrap(await supabase.from('workout_sessions').insert(input.session).select().single()) as WorkoutSession
+      if (input.sets.length) {
+        const res = await supabase.from('session_sets').insert(input.sets.map((s) => ({ ...s, session_id: session.id })))
+        if (res.error) {
+          await supabase.from('workout_sessions').delete().eq('id', session.id)
+          throw res.error
+        }
+      }
+      return session
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['sessions'] }),
+  })
+}
+
+export function useDeleteSession() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('workout_sessions').delete().eq('id', id)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['sessions'] }),
   })
 }
