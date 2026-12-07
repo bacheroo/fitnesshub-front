@@ -1,20 +1,21 @@
 import { clsx } from 'clsx'
 import { Check, Plus, Timer, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { assignmentWeek, useLogSession, useRoutineAssignments } from '@/api/training'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLogSession, useRoutineAssignments, useSessions, useUpdateSession } from '@/api/training'
 import { useMe } from '@/auth/AuthProvider'
 import { ExerciseThumb } from '@/components/exercises'
-import { Alert, Button, Card, ErrorState, Field, IconButton, Modal, PageHeader, Select, Spinner, Textarea } from '@/components/ui'
+import { Alert, Button, Card, ErrorState, Field, IconButton, Input, Modal, PageHeader, Select, Spinner, Textarea } from '@/components/ui'
 import { useToast } from '@/components/ui/toast'
 import { friendlyError } from '@/lib/errors'
 import { numOrNull, restLabel, toISODate } from '@/lib/format'
-import { targetFor, targetLabel } from '@/lib/mesocycle'
+import { mesoProgress, targetFor, targetLabel } from '@/lib/mesocycle'
 import type { RoutineExerciseWithExercise } from '@/lib/types'
 
 interface SetRow {
   weight: string
   reps: string
+  rir: string
   done: boolean
 }
 interface Draft {
@@ -27,7 +28,11 @@ const draftKey = (assignmentId: string, dayId: string, week: number) => `fh-work
 function loadDraft(key: string): Draft | null {
   try {
     const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as Draft) : null
+    if (!raw) return null
+    const draft = JSON.parse(raw) as Draft
+    // Los borradores guardados antes de pedir el RIR no lo traen.
+    for (const rows of Object.values(draft.sets)) for (const row of rows) row.rir ??= ''
+    return draft
   } catch {
     return null
   }
@@ -46,6 +51,8 @@ function clearDraft(key: string) {
     /* noop */
   }
 }
+
+const validRir = (v: string) => /^\d{1,2}$/.test(v.trim()) && Number(v) <= 10
 
 function RestTimer({ seconds, onClose }: { seconds: number; onClose: () => void }) {
   const [left, setLeft] = useState(seconds)
@@ -81,11 +88,18 @@ export default function WorkoutLogger() {
   const me = useMe()
   const navigate = useNavigate()
   const toast = useToast()
-  const { data: assignments, isLoading } = useRoutineAssignments({ clientId: me.id })
+  const [params] = useSearchParams()
+  const { data: assignments, isLoading: loadingAssignments } = useRoutineAssignments({ clientId: me.id })
+  const { data: sessions = [], isLoading: loadingSessions } = useSessions(me.id)
   const logSession = useLogSession()
+  const updateSession = useUpdateSession()
+  const isLoading = loadingAssignments || loadingSessions
   const a = assignments?.find((x) => x.id === assignmentId)
   const day = a?.routine.days.find((d) => d.id === dayId)
-  const week = a ? assignmentWeek(a) : 1
+  const progress = a ? mesoProgress(a.routine) : null
+  const week = Number(params.get('semana')) || progress?.currentWeek || 1
+  // Si este día ya se hizo en esta semana, se abre la sesión registrada para corregirla.
+  const existing = sessions.find((s) => s.day_id === dayId && s.week === week)
   const key = draftKey(assignmentId, dayId, week)
 
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -93,29 +107,52 @@ export default function WorkoutLogger() {
   const [finishOpen, setFinishOpen] = useState(false)
   const [effort, setEffort] = useState('')
   const [notes, setNotes] = useState('')
+  const [date, setDate] = useState(toISODate())
   const [error, setError] = useState<string | null>(null)
+  const [missingRir, setMissingRir] = useState<string | null>(null)
   const restKey = useRef(0)
 
   useEffect(() => {
-    if (!day || draft) return
+    if (!day || draft || isLoading) return
+    if (existing) {
+      const sets: Draft['sets'] = {}
+      const used = new Set<string>()
+      for (const it of day.items) {
+        // Si un ejercicio se repite en el día, sus series van a la primera aparición.
+        const logged = used.has(it.exercise_id) ? [] : existing.sets.filter((x) => x.exercise_id === it.exercise_id)
+        used.add(it.exercise_id)
+        sets[it.id] = logged.length
+          ? logged.map((x) => ({ weight: x.weight_kg?.toString() ?? '', reps: x.reps?.toString() ?? '', rir: x.rir?.toString() ?? '', done: true }))
+          : Array.from({ length: targetFor(it, week).sets }, () => ({ weight: '', reps: '', rir: '', done: false }))
+      }
+      setEffort(existing.perceived_effort?.toString() ?? '')
+      setNotes(existing.notes ?? '')
+      setDate(existing.performed_on)
+      setDraft({ startedAt: Date.now(), sets })
+      return
+    }
     const saved = loadDraft(key)
     if (saved) return setDraft(saved)
     const sets: Draft['sets'] = {}
     for (const it of day.items) {
-      sets[it.id] = Array.from({ length: targetFor(it, week).sets }, () => ({ weight: '', reps: '', done: false }))
+      sets[it.id] = Array.from({ length: targetFor(it, week).sets }, () => ({ weight: '', reps: '', rir: '', done: false }))
     }
     setDraft({ startedAt: Date.now(), sets })
-  }, [day, draft, key, week])
+  }, [day, draft, existing, isLoading, key, week])
 
   useEffect(() => {
-    if (draft) saveDraft(key, draft)
-  }, [draft, key])
+    if (draft && !existing) saveDraft(key, draft)
+  }, [draft, existing, key])
 
   if (isLoading || (day && !draft)) return <Spinner />
-  if (!a || !day || !draft) return <ErrorState error="No encontramos este día de entrenamiento." />
+  if (!a || !day || !draft || !progress) return <ErrorState error="No encontramos este día de entrenamiento." />
+  if (!existing && progress.isSkipped(week, day.id)) return <ErrorState error="Tu entrenador/a ha saltado este día: no tienes que hacerlo." />
+  if (!existing && (progress.finished || week !== progress.currentWeek)) {
+    return <ErrorState error={`Esta semana aún no está disponible: antes tienes que completar la semana ${progress.currentWeek}.`} />
+  }
 
   const items = day.items.filter((it) => it.exercise)
-  const back = `/entrenar/${a.id}?dia=${day.id}`
+  const back = `/entrenar/${a.id}?dia=${day.id}&semana=${week}`
 
   // Referencia: el objetivo de esta semana del mesociclo.
   const suggested = (it: RoutineExerciseWithExercise) => {
@@ -129,6 +166,14 @@ export default function WorkoutLogger() {
   const toggleDone = (it: RoutineExerciseWithExercise, i: number) => {
     const row = draft.sets[it.id][i]
     if (row.done) return updateSet(it.id, i, { done: false })
+    // El RIR es lo que el cliente ha sentido en esa serie: no se rellena con el objetivo.
+    if (!validRir(row.rir)) {
+      setMissingRir(`${it.id}:${i}`)
+      document.getElementById(`rir-${it.id}-${i}`)?.focus()
+      toast.error('Anota el RIR de la serie (de 0 a 10) antes de marcarla.')
+      return
+    }
+    setMissingRir(null)
     const sug = suggested(it)
     // Un toque: si el campo está vacío se usa el valor sugerido.
     updateSet(it.id, i, {
@@ -157,11 +202,31 @@ export default function WorkoutLogger() {
           set_number: i + 1,
           weight_kg: numOrNull(s.weight),
           reps: numOrNull(s.reps),
+          rir: numOrNull(s.rir),
         })),
     )
     if (!sets.length) return setError('Marca al menos una serie como completada.')
+    // Al editar, las series anteriores a pedir el RIR pueden seguir sin él.
+    const badRir = items.some((it) => draft.sets[it.id].some((s) => s.done && (s.rir.trim() ? !validRir(s.rir) : !existing)))
+    if (badRir) return setError('Revisa el RIR de las series marcadas: debe ser un número de 0 a 10.')
+    if (!date || date > toISODate()) return setError('La fecha no puede ser futura.')
     setError(null)
     try {
+      if (existing) {
+        // Se conservan las series de ejercicios que el entrenador haya quitado después.
+        const kept = existing.sets
+          .filter((x) => !items.some((it) => it.exercise_id === x.exercise_id))
+          .map(({ exercise_id, exercise_name, set_number, reps, weight_kg, rir }) => ({ exercise_id, exercise_name, set_number, reps, weight_kg, rir }))
+        await updateSession.mutateAsync({
+          id: existing.id,
+          oldSetIds: existing.sets.map((x) => x.id),
+          session: { performed_on: date, perceived_effort: numOrNull(effort), notes: notes.trim() || null },
+          sets: [...sets, ...kept],
+        })
+        toast.success('Sesión actualizada')
+        navigate(back, { replace: true })
+        return
+      }
       await logSession.mutateAsync({
         session: {
           client_id: me.id,
@@ -177,14 +242,15 @@ export default function WorkoutLogger() {
         sets,
       })
       clearDraft(key)
-      toast.success('¡Sesión guardada! Buen trabajo 💪')
-      navigate('/', { replace: true })
+      toast.success(progress.completed + 1 === progress.total ? '¡Mesociclo completado! Enhorabuena 🏆' : '¡Sesión guardada! Buen trabajo 💪')
+      navigate(`/entrenar/${a.id}`, { replace: true })
     } catch (err) {
       setError(friendlyError(err))
     }
   }
 
   const onDiscard = () => {
+    if (existing) return navigate(back)
     if (!confirm('Se perderán las series registradas en esta sesión. ¿Descartar?')) return
     clearDraft(key)
     navigate(back)
@@ -194,15 +260,15 @@ export default function WorkoutLogger() {
     <>
       <PageHeader
         title={day.name}
-        subtitle={`${a.routine.name}${a.routine.weeks > 1 ? ` · semana ${week} de ${a.routine.weeks}` : ''} · ${doneCount} de ${totalCount} series · ${elapsed} min`}
+        subtitle={`${existing ? 'Editando · ' : ''}${a.routine.name}${a.routine.weeks > 1 ? ` · semana ${week} de ${a.routine.weeks}` : ''} · ${doneCount} de ${totalCount} series${existing ? '' : ` · ${elapsed} min`}`}
         back={back}
         actions={
           <>
             <Button variant="ghost" onClick={onDiscard}>
-              Descartar
+              {existing ? 'Cancelar' : 'Descartar'}
             </Button>
             <Button onClick={() => setFinishOpen(true)} disabled={!doneCount}>
-              Terminar
+              {existing ? 'Guardar' : 'Terminar'}
             </Button>
           </>
         }
@@ -237,6 +303,9 @@ export default function WorkoutLogger() {
                     </th>
                     <th scope="col" className="w-20 py-1 font-semibold">
                       Reps
+                    </th>
+                    <th scope="col" className="w-16 py-1 font-semibold">
+                      RIR
                     </th>
                     <th scope="col" className="w-12 py-1">
                       <span className="sr-only">Hecha</span>
@@ -274,6 +343,27 @@ export default function WorkoutLogger() {
                             className="h-10 w-full rounded-lg border border-line bg-surface text-center placeholder:text-muted/60 focus:border-brand-600 focus:outline-none"
                           />
                         </td>
+                        <td className="px-1 py-1.5">
+                          <input
+                            id={`rir-${it.id}-${i}`}
+                            aria-label={`RIR serie ${i + 1} de ${it.exercise.name}`}
+                            aria-invalid={missingRir === `${it.id}:${i}`}
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={10}
+                            placeholder={target.rir != null ? String(target.rir) : '—'}
+                            value={row.rir}
+                            onChange={(e) => {
+                              if (missingRir === `${it.id}:${i}`) setMissingRir(null)
+                              updateSet(it.id, i, { rir: e.target.value })
+                            }}
+                            className={clsx(
+                              'h-10 w-full rounded-lg border bg-surface text-center placeholder:text-muted/60 focus:border-brand-600 focus:outline-none',
+                              missingRir === `${it.id}:${i}` ? 'border-danger-600' : 'border-line',
+                            )}
+                          />
+                        </td>
                         <td className="rounded-r-lg py-1.5 pr-1 text-center">
                           <button
                             type="button"
@@ -297,7 +387,7 @@ export default function WorkoutLogger() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setDraft((d) => d && { ...d, sets: { ...d.sets, [it.id]: [...rows, { weight: '', reps: '', done: false }] } })}
+                  onClick={() => setDraft((d) => d && { ...d, sets: { ...d.sets, [it.id]: [...rows, { weight: '', reps: '', rir: '', done: false }] } })}
                 >
                   <Plus className="size-4" /> Serie
                 </Button>
@@ -317,7 +407,7 @@ export default function WorkoutLogger() {
 
       <div className="mt-6">
         <Button size="lg" block onClick={() => setFinishOpen(true)} disabled={!doneCount}>
-          Terminar sesión
+          {existing ? 'Guardar cambios' : 'Terminar sesión'}
         </Button>
       </div>
 
@@ -326,14 +416,14 @@ export default function WorkoutLogger() {
       <Modal
         open={finishOpen}
         onClose={() => setFinishOpen(false)}
-        title="Terminar sesión"
+        title={existing ? 'Guardar cambios' : 'Terminar sesión'}
         footer={
           <>
             <Button variant="secondary" onClick={() => setFinishOpen(false)}>
-              Seguir entrenando
+              {existing ? 'Seguir editando' : 'Seguir entrenando'}
             </Button>
-            <Button onClick={onFinish} loading={logSession.isPending}>
-              Guardar sesión
+            <Button onClick={onFinish} loading={logSession.isPending || updateSession.isPending}>
+              {existing ? 'Guardar cambios' : 'Guardar sesión'}
             </Button>
           </>
         }
@@ -341,8 +431,13 @@ export default function WorkoutLogger() {
         <div className="flex flex-col gap-4">
           {error && <Alert tone="error">{error}</Alert>}
           <p className="text-sm text-muted">
-            Has completado {doneCount} de {totalCount} series en {elapsed} minutos. Solo se guardan las series marcadas.
+            {existing ? `${doneCount} de ${totalCount} series marcadas.` : `Has completado ${doneCount} de ${totalCount} series en ${elapsed} minutos.`} Solo se guardan las series marcadas.
           </p>
+          {existing && (
+            <Field label="Fecha de la sesión">
+              {(p) => <Input {...p} type="date" max={toISODate()} value={date} onChange={(e) => setDate(e.target.value)} />}
+            </Field>
+          )}
           <Field label="¿Cómo de exigente ha sido?" optional>
             {(p) => (
               <Select {...p} value={effort} onChange={(e) => setEffort(e.target.value)}>
