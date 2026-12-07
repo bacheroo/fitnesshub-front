@@ -1,14 +1,74 @@
 import { ExternalLink, Pencil, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useDeleteExercise, useExercise, useExercises } from '@/api/training'
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useDeleteExercise, useExercise, useExercises, useSessions } from '@/api/training'
 import { useMe } from '@/auth/AuthProvider'
 import { ExerciseFormModal } from '@/components/ExerciseFormModal'
 import { ExerciseLibraryPanel, ExerciseThumb } from '@/components/exercises'
-import { Button, Card, ErrorState, PageHeader, Spinner } from '@/components/ui'
+import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner, Tabs } from '@/components/ui'
 import { useToast } from '@/components/ui/toast'
 import { EQUIPMENT, MUSCLES } from '@/lib/constants'
 import { friendlyError } from '@/lib/errors'
+import { formatDate, formatNumber, formatShort, setLabel } from '@/lib/format'
+
+type Tab = 'howto' | 'history' | 'stats'
+
+function ExerciseHistory({ exerciseId, mode }: { exerciseId: string; mode: 'history' | 'stats' }) {
+  const me = useMe()
+  const { data: sessions, isLoading } = useSessions(me.id)
+  const entries = useMemo(
+    () =>
+      (sessions ?? [])
+        .map((s) => ({ session: s, sets: s.sets.filter((x) => x.exercise_id === exerciseId) }))
+        .filter((x) => x.sets.length > 0),
+    [sessions, exerciseId],
+  )
+  if (isLoading) return <Spinner />
+  if (!entries.length) return <EmptyState title="Aún no has registrado este ejercicio" description="Cuando lo hagas verás aquí tus series y tu evolución." />
+
+  if (mode === 'stats') {
+    const data = [...entries].reverse().map(({ session, sets }) => ({
+      date: formatShort(session.performed_on),
+      max: Math.max(...sets.map((s) => s.weight_kg ?? 0)),
+      volume: sets.reduce((a, s) => a + (s.weight_kg ?? 0) * (s.reps ?? 0), 0),
+    }))
+    const best = Math.max(...data.map((d) => d.max))
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-muted">
+          Mejor carga registrada: <strong className="text-ink">{formatNumber(best)} kg</strong>
+        </p>
+        <div className="h-64" role="img" aria-label="Gráfica de carga máxima por sesión">
+          <ResponsiveContainer>
+            <LineChart data={data} margin={{ left: -16, right: 8, top: 8 }}>
+              <CartesianGrid stroke="var(--color-line)" vertical={false} />
+              <XAxis dataKey="date" tick={{ fontSize: 12, fill: 'var(--color-muted)' }} />
+              <YAxis tick={{ fontSize: 12, fill: 'var(--color-muted)' }} unit=" kg" width={64} />
+              <Tooltip formatter={(v: number) => [`${formatNumber(v)} kg`, 'Carga máxima']} />
+              <Line type="monotone" dataKey="max" stroke="var(--color-brand-600)" strokeWidth={2.5} dot={{ r: 3 }} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <ul className="divide-y divide-line">
+      {entries.map(({ session, sets }) => (
+        <li key={session.id} className="py-3">
+          <p className="text-sm font-semibold">
+            {formatDate(session.performed_on)} <span className="font-normal text-muted">· {session.routine_name}</span>
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            {sets.map(setLabel).join('  ·  ')}
+          </p>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export default function ExerciseDetail() {
   const { exerciseId } = useParams()
@@ -18,9 +78,11 @@ export default function ExerciseDetail() {
   const { data: exercise, isLoading, error, refetch } = useExercise(exerciseId)
   const { data: all, isLoading: loadingAll } = useExercises()
   const del = useDeleteExercise()
+  const [tab, setTab] = useState<Tab>('howto')
   const [editing, setEditing] = useState(false)
 
-  const canEdit = exercise?.owner_id === me.id
+  const isTrainer = me.role === 'trainer'
+  const canEdit = isTrainer && exercise?.owner_id === me.id
 
   const onDelete = async () => {
     if (!exercise || !confirm(`¿Eliminar "${exercise.name}"?`)) return
@@ -33,12 +95,20 @@ export default function ExerciseDetail() {
     }
   }
 
+  const tabs: { id: Tab; label: string }[] = isTrainer
+    ? [{ id: 'howto', label: 'Indicaciones' }]
+    : [
+        { id: 'howto', label: 'Indicaciones' },
+        { id: 'history', label: 'Historial' },
+        { id: 'stats', label: 'Estadísticas' },
+      ]
+
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
       <div className="min-w-0">
         <PageHeader
           title="Ejercicio"
-          back="/ejercicios"
+          back={isTrainer ? '/ejercicios' : undefined}
           actions={
             canEdit && (
               <>
@@ -91,20 +161,26 @@ export default function ExerciseDetail() {
               <ExerciseThumb exercise={exercise} size="lg" />
             </Card>
 
-            <Card className="p-5">
-              <h3 className="mb-2 font-bold">Indicaciones</h3>
-              {exercise.instructions.length ? (
-                <ol className="divide-y divide-line">
-                  {exercise.instructions.map((s, i) => (
-                    <li key={i} className="flex gap-4 py-3 text-[0.95rem]">
-                      <span className="w-5 shrink-0 font-bold">{i + 1}.</span>
-                      {s}
-                    </li>
+            <Card>
+              <div className="px-5 pt-2">
+                <Tabs tabs={tabs} value={tab} onChange={setTab} label="Información del ejercicio" />
+              </div>
+              <div className="p-5">
+                {tab === 'howto' &&
+                  (exercise.instructions.length ? (
+                    <ol className="divide-y divide-line">
+                      {exercise.instructions.map((s, i) => (
+                        <li key={i} className="flex gap-4 py-3 text-[0.95rem]">
+                          <span className="w-5 shrink-0 font-bold">{i + 1}.</span>
+                          {s}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-sm text-muted">Sin indicaciones.</p>
                   ))}
-                </ol>
-              ) : (
-                <p className="text-sm text-muted">Sin indicaciones.</p>
-              )}
+                {(tab === 'history' || tab === 'stats') && <ExerciseHistory exerciseId={exercise.id} mode={tab} />}
+              </div>
             </Card>
           </div>
         )}

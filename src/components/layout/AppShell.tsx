@@ -21,7 +21,10 @@ const TRAINER_NAV: NavItem[] = [
   { to: '/ejercicios', label: 'Ejercicios', icon: Dumbbell, mobile: true },
 ]
 
-const CLIENT_NAV: NavItem[] = [{ to: '/', label: 'Inicio', icon: Home, mobile: true }]
+const CLIENT_NAV: NavItem[] = [
+  { to: '/', label: 'Inicio', icon: Home, mobile: true },
+  { to: '/entrenar', label: 'Entrenar', icon: Dumbbell, mobile: true },
+]
 
 const ACCOUNT_NAV: NavItem[] = [
   { to: '/perfil', label: 'Perfil', icon: User },
