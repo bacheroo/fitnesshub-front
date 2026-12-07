@@ -1,6 +1,7 @@
 import { Check, FileStack, Lock, Pencil, Plus, SkipForward, Trash2, Undo2, Unlink } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { usePlans } from '@/api/nutrition'
 import { useAddTrainerNote, useClientProfile, useDeleteTrainerNote, useEndLink, useIntake, useMyClients, useTrainerNotes } from '@/api/people'
 import { useRoutines, useSessions, useSkipDay, useUndoSkip, type TrainerRoutine } from '@/api/training'
 import { useMe } from '@/auth/AuthProvider'
@@ -8,15 +9,16 @@ import { SessionList, VolumeChart } from '@/components/evolution'
 import { FromTemplateModal, ScheduleBadge, scheduleState } from '@/components/ownership'
 import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, ErrorState, IconButton, PageHeader, Spinner, Tabs, Textarea } from '@/components/ui'
 import { useToast } from '@/components/ui/toast'
-import { EXPERIENCE, GOALS } from '@/lib/constants'
+import { EXPERIENCE, GOALS, SEX_LABELS } from '@/lib/constants'
 import { friendlyError } from '@/lib/errors'
 import { formatDate, formatShort } from '@/lib/format'
 import { daysLabel, mesoProgress, mesoSize } from '@/lib/mesocycle'
 
-// Las pestañas de nutrición y medidas se añadirán con cada módulo.
-type Tab = 'training' | 'intake' | 'notes'
+// Las pestañas de medidas y hábitos se añadirán con cada módulo.
+type Tab = 'training' | 'nutrition' | 'intake' | 'notes'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'training', label: 'Entrenamiento' },
+  { id: 'nutrition', label: 'Nutrición' },
   { id: 'intake', label: 'Valoración' },
   { id: 'notes', label: 'Notas privadas' },
 ]
@@ -183,6 +185,45 @@ function Training({ clientId, clientName }: { clientId: string; clientName: stri
   )
 }
 
+function Nutrition({ clientId, clientName }: { clientId: string; clientName: string }) {
+  const { data: plans = [], isLoading } = usePlans()
+  const [fromTemplate, setFromTemplate] = useState(false)
+  const mine = plans.filter((p) => p.client_id === clientId)
+
+  return (
+    <>
+      {isLoading ? (
+        <Spinner />
+      ) : (
+        <OwnedItemsCard
+          title={`Planes de ${clientName}`}
+          empty={!mine.length}
+          createLabel="Crear plan"
+          createTo={`/nutricion/nuevo?cliente=${clientId}`}
+          onFromTemplate={() => setFromTemplate(true)}
+        >
+          {mine.map((p) => (
+            <li key={p.id}>
+              <Link to={`/nutricion/${p.id}`} className="flex items-center gap-3 rounded-xl bg-canvas p-3 hover:bg-brand-50">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{p.name}</p>
+                  <p className="text-xs text-muted">
+                    {p.meals.length} opciones
+                    {p.schedule && ` · ${formatDate(p.schedule.start_date)}${p.schedule.end_date ? ` – ${formatDate(p.schedule.end_date)}` : ' en adelante'}`}
+                  </p>
+                </div>
+                <ScheduleBadge schedule={p.schedule} />
+                <Pencil className="size-4 text-muted" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </OwnedItemsCard>
+      )}
+      {fromTemplate && <FromTemplateModal kind="plan" clientId={clientId} clientName={clientName} onClose={() => setFromTemplate(false)} />}
+    </>
+  )
+}
+
 function Intake({ clientId }: { clientId: string }) {
   const { data: intake, isLoading } = useIntake(clientId)
   const { data: profile } = useClientProfile(clientId)
@@ -194,6 +235,7 @@ function Intake({ clientId }: { clientId: string }) {
       </Card>
     )
   const rows: [string, string | null | undefined][] = [
+    ['Sexo (cálculo nutricional)', intake.sex ? SEX_LABELS[intake.sex] : 'Prefiere no indicarlo'],
     ['Objetivo', GOALS[intake.goal]],
     ['Detalle del objetivo', intake.goal_details],
     ['Experiencia', EXPERIENCE[intake.experience]],
@@ -317,6 +359,7 @@ export default function ClientDetail() {
         <Tabs tabs={TABS} value={tab} onChange={setTab} label="Secciones de la ficha" />
       </div>
       {tab === 'training' && <Training clientId={clientId} clientName={link.client.full_name || 'este cliente'} />}
+      {tab === 'nutrition' && <Nutrition clientId={clientId} clientName={link.client.full_name || 'este cliente'} />}
       {tab === 'intake' && <Intake clientId={clientId} />}
       {tab === 'notes' && <Notes clientId={clientId} />}
     </>
