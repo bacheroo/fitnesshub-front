@@ -23,6 +23,10 @@ const RoutineList = lazy(() => import('@/pages/trainer/RoutineList'))
 const RoutineEditor = lazy(() => import('@/pages/trainer/RoutineEditor'))
 const ExerciseLibrary = lazy(() => import('@/pages/trainer/ExerciseLibrary'))
 
+const MyRoutines = lazy(() => import('@/pages/client/MyRoutines'))
+const RoutineView = lazy(() => import('@/pages/client/RoutineView'))
+const WorkoutLogger = lazy(() => import('@/pages/client/WorkoutLogger'))
+
 function FullScreenLoader() {
   return (
     <div className="flex min-h-dvh items-center justify-center">
@@ -77,6 +81,10 @@ function AppRoutes() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Home />} />
+        <Route path="entrenar" element={<MyRoutines />} />
+        <Route path="entrenar/:assignmentId" element={<RoutineView />} />
+        <Route path="entrenar/:assignmentId/sesion/:dayId" element={<WorkoutLogger />} />
+        <Route path="ejercicios/:exerciseId" element={<ExerciseDetail />} />
         <Route path="perfil" element={<ProfilePage />} />
         <Route path="configuracion" element={<SettingsPage />} />
         <Route path="*" element={<NotFound />} />
