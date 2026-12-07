@@ -39,6 +39,8 @@ export type Sex = 'female' | 'male'
 
 export interface ClientIntake {
   client_id: string
+  /** Sexo para el cálculo nutricional; null = prefiere no indicarlo */
+  sex: Sex | null
   goal: string
   goal_details: string | null
   experience: string

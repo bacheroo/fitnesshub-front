@@ -1,6 +1,7 @@
 import { Copy, FileStack } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useDuplicatePlan, usePlans, type TrainerPlan } from '@/api/nutrition'
 import { useMyClients, type ClientLink } from '@/api/people'
 import { useDuplicateRoutine, useRoutines, type TrainerRoutine } from '@/api/training'
 import { Alert, Badge, Button, EmptyState, Field, Input, Modal, Select, Spinner } from '@/components/ui'
@@ -69,26 +70,41 @@ export function groupByOwner<T extends { client_id: string | null }>(items: T[],
   }
 }
 
-type Kind = 'routine'
+type Kind = 'routine' | 'plan'
 const LABELS: Record<Kind, { one: string; path: string }> = {
   routine: { one: 'mesociclo', path: '/rutinas' },
+  plan: { one: 'plan', path: '/nutricion' },
 }
 
-/** Copia un mesociclo para otro cliente (o como plantilla) y abre la copia. */
-export function DuplicateModal({ kind, source, onClose }: { kind: Kind; source: TrainerRoutine; onClose: () => void }) {
+/** Copia una rutina o plan para otro cliente (o como plantilla) y abre la copia. */
+export function DuplicateModal({
+  kind,
+  source,
+  onClose,
+}: {
+  kind: Kind
+  source: TrainerRoutine | TrainerPlan
+  onClose: () => void
+}) {
   const navigate = useNavigate()
   const toast = useToast()
   const dupRoutine = useDuplicateRoutine()
+  const dupPlan = useDuplicatePlan()
   const [owner, setOwner] = useState<string>(TEMPLATE)
   const [name, setName] = useState(source.name)
   const [error, setError] = useState<string | null>(null)
+  const pending = dupRoutine.isPending || dupPlan.isPending
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return setError('Ponle un nombre.')
     setError(null)
     try {
-      const created = await dupRoutine.mutateAsync({ clientId: owner || null, name: name.trim(), source })
+      const args = { clientId: owner || null, name: name.trim() }
+      const created =
+        kind === 'routine'
+          ? await dupRoutine.mutateAsync({ ...args, source: source as TrainerRoutine })
+          : await dupPlan.mutateAsync({ ...args, source: source as TrainerPlan })
       toast.success('Copia creada')
       onClose()
       navigate(`${LABELS[kind].path}/${created.id}`)
@@ -107,7 +123,7 @@ export function DuplicateModal({ kind, source, onClose }: { kind: Kind; source: 
           <Button variant="secondary" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="submit" form="duplicate-form" loading={dupRoutine.isPending}>
+          <Button type="submit" form="duplicate-form" loading={pending}>
             <Copy className="size-4" /> Duplicar
           </Button>
         </>
@@ -125,18 +141,28 @@ export function DuplicateModal({ kind, source, onClose }: { kind: Kind; source: 
   )
 }
 
-/** Crea un mesociclo para un cliente a partir de una plantilla. */
+/** Crea una rutina o plan para un cliente a partir de una plantilla. */
 export function FromTemplateModal({ kind, clientId, clientName, onClose }: { kind: Kind; clientId: string; clientName: string; onClose: () => void }) {
   const navigate = useNavigate()
   const toast = useToast()
-  const { data: routines = [], isLoading } = useRoutines()
+  const routines = useRoutines()
+  const plans = usePlans()
   const dupRoutine = useDuplicateRoutine()
-  const templates = routines.filter((x) => !x.client_id)
+  const dupPlan = useDuplicatePlan()
+  const loading = kind === 'routine' ? routines.isLoading : plans.isLoading
+  const templates = useMemo(
+    () => ((kind === 'routine' ? routines.data : plans.data) ?? []).filter((x) => !x.client_id),
+    [kind, routines.data, plans.data],
+  )
 
-  const pick = async (t: TrainerRoutine) => {
+  const pick = async (t: TrainerRoutine | TrainerPlan) => {
     try {
-      const created = await dupRoutine.mutateAsync({ clientId, name: t.name, source: t })
-      toast.success(`Creado para ${clientName}`)
+      const args = { clientId, name: t.name }
+      const created =
+        kind === 'routine'
+          ? await dupRoutine.mutateAsync({ ...args, source: t as TrainerRoutine })
+          : await dupPlan.mutateAsync({ ...args, source: t as TrainerPlan })
+      toast.success(`Creada para ${clientName}`)
       onClose()
       navigate(`${LABELS[kind].path}/${created.id}`)
     } catch (err) {
@@ -146,7 +172,7 @@ export function FromTemplateModal({ kind, clientId, clientName, onClose }: { kin
 
   return (
     <Modal open onClose={onClose} title={`Usar una plantilla para ${clientName}`}>
-      {isLoading ? (
+      {loading ? (
         <Spinner />
       ) : !templates.length ? (
         <EmptyState
@@ -161,12 +187,14 @@ export function FromTemplateModal({ kind, clientId, clientName, onClose }: { kin
               <button
                 type="button"
                 onClick={() => pick(t)}
-                disabled={dupRoutine.isPending}
+                disabled={dupRoutine.isPending || dupPlan.isPending}
                 className="flex w-full items-center justify-between gap-3 px-1 py-3 text-left hover:bg-canvas disabled:opacity-60"
               >
                 <span>
                   <span className="block font-semibold">{t.name}</span>
-                  <span className="text-xs text-muted">{mesoSize(t.days.length, t.weeks)}</span>
+                  <span className="text-xs text-muted">
+                    {'days' in t ? mesoSize(t.days.length, t.weeks) : `${t.meals.length} opciones`}
+                  </span>
                 </span>
                 <Copy className="size-5 text-brand-700" aria-hidden />
               </button>

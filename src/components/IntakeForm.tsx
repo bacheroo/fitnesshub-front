@@ -1,7 +1,9 @@
 import { Field, Input, Select, Textarea } from '@/components/ui'
-import { EXPERIENCE, GOALS } from '@/lib/constants'
+import { EXPERIENCE, GOALS, SEX_LABELS } from '@/lib/constants'
+import type { Sex } from '@/lib/types'
 
 export interface IntakeValues {
+  sex: '' | Sex
   goal: string
   goal_details: string
   experience: string
@@ -14,6 +16,7 @@ export interface IntakeValues {
 }
 
 export const emptyIntake: IntakeValues = {
+  sex: '',
   goal: 'health',
   goal_details: '',
   experience: 'beginner',
@@ -44,6 +47,23 @@ export function IntakeForm({ value, onChange }: { value: IntakeValues; onChange:
         {(p) => (
           <Select {...p} value={value.experience} onChange={set('experience')}>
             {Object.entries(EXPERIENCE).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <Field
+        label="Sexo para el cálculo nutricional"
+        optional
+        className="sm:col-span-2"
+        hint="Solo se usa para proponer el reparto inicial de proteínas, hidratos y grasas de tu plan."
+      >
+        {(p) => (
+          <Select {...p} value={value.sex} onChange={set('sex')}>
+            <option value="">Prefiero no indicarlo</option>
+            {Object.entries(SEX_LABELS).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
               </option>
@@ -92,6 +112,7 @@ const t = (s: string) => s.trim() || null
 export function intakeToRow(clientId: string, v: IntakeValues) {
   return {
     client_id: clientId,
+    sex: (v.sex || null) as Sex | null,
     goal: v.goal,
     goal_details: t(v.goal_details),
     experience: v.experience,
@@ -107,6 +128,7 @@ export function intakeToRow(clientId: string, v: IntakeValues) {
 export function rowToIntake(r: ReturnType<typeof intakeToRow> | null | undefined): IntakeValues {
   if (!r) return emptyIntake
   return {
+    sex: r.sex ?? '',
     goal: r.goal,
     goal_details: r.goal_details ?? '',
     experience: r.experience,
