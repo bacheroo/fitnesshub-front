@@ -23,6 +23,8 @@ const ClientDetail = lazy(() => import('@/pages/trainer/ClientDetail'))
 const RoutineList = lazy(() => import('@/pages/trainer/RoutineList'))
 const RoutineEditor = lazy(() => import('@/pages/trainer/RoutineEditor'))
 const ExerciseLibrary = lazy(() => import('@/pages/trainer/ExerciseLibrary'))
+const PlanList = lazy(() => import('@/pages/trainer/PlanList'))
+const PlanEditor = lazy(() => import('@/pages/trainer/PlanEditor'))
 const RecipeLibrary = lazy(() => import('@/pages/trainer/RecipeLibrary'))
 
 const MyRoutines = lazy(() => import('@/pages/client/MyRoutines'))
@@ -72,6 +74,9 @@ function AppRoutes() {
           <Route path="rutinas/:routineId" element={<RoutineEditor />} />
           <Route path="ejercicios" element={<ExerciseLibrary />} />
           <Route path="ejercicios/:exerciseId" element={<ExerciseDetail />} />
+          <Route path="nutricion" element={<PlanList />} />
+          <Route path="nutricion/nuevo" element={<PlanEditor />} />
+          <Route path="nutricion/:planId" element={<PlanEditor />} />
           <Route path="recetas" element={<RecipeLibrary />} />
           <Route path="recetas/:recipeId" element={<RecipeDetail />} />
           <Route path="perfil" element={<ProfilePage />} />
