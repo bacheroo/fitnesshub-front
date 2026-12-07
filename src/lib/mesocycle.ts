@@ -1,26 +1,55 @@
-// Utilidades de mesociclo: semana actual, objetivos por semana y progresión automática.
-import { addDays, daysBetween, formatNumber, isoWeekday, parseISODate, repsLabel, startOfWeek, toISODate } from './format'
-import type { RoutineDay, RoutineExercise, WeekTarget } from './types'
+// Utilidades de mesociclo: progreso, objetivos por semana y progresión automática.
+import { formatNumber, repsLabel } from './format'
+import type { RoutineDay, RoutineDaySkip, RoutineExercise, RoutineSessionRef, WeekTarget } from './types'
 
 export const MAX_WEEKS = 16
 
-/** Lunes de la semana en que empieza el mesociclo: las semanas van de lunes a domingo. */
-export function mesoStart(startDate: string): string {
-  return toISODate(startOfWeek(parseISODate(startDate)))
+export interface MesoProgress {
+  /** Semana en curso: la primera con días sin completar (la última si está terminado) */
+  currentWeek: number
+  /** Siguiente día por hacer en la semana en curso */
+  nextDay: string | null
+  finished: boolean
+  completed: number
+  total: number
+  /** Sesión registrada de este día en esta semana */
+  sessionFor: (week: number, dayId: string) => RoutineSessionRef | undefined
+  /** ¿Lo ha saltado el entrenador (y no se llegó a hacer)? */
+  isSkipped: (week: number, dayId: string) => boolean
+  /** ¿Están hechos o saltados todos los días de la semana? */
+  weekDone: (week: number) => boolean
 }
 
-/** Último día (domingo) de un mesociclo de `weeks` semanas. */
-export function mesoEnd(startDate: string, weeks: number): string {
-  return toISODate(addDays(parseISODate(mesoStart(startDate)), weeks * 7 - 1))
-}
-
-/**
- * Semana del mesociclo (1…weeks) que corresponde a una fecha. Antes del inicio devuelve 1;
- * pasada la última semana se mantiene la última (los objetivos siguen vigentes).
- */
-export function mesoWeek(startDate: string, weeks: number, date: string = toISODate()): number {
-  const n = Math.floor(daysBetween(mesoStart(startDate), date) / 7) + 1
-  return Math.min(Math.max(n, 1), Math.max(weeks, 1))
+/** Progreso del mesociclo: se avanza al completar las sesiones, no por calendario. */
+export function mesoProgress(routine: {
+  weeks: number
+  days: Pick<RoutineDay, 'id' | 'position'>[]
+  sessions?: RoutineSessionRef[]
+  skips?: Pick<RoutineDaySkip, 'day_id' | 'week'>[]
+}): MesoProgress {
+  const days = sortDays(routine.days)
+  const byKey = new Map((routine.sessions ?? []).flatMap((s) => (s.day_id && s.week ? [[`${s.week}:${s.day_id}`, s] as const] : [])))
+  const sessionFor = (week: number, dayId: string) => byKey.get(`${week}:${dayId}`)
+  const skips = new Set((routine.skips ?? []).map((k) => `${k.week}:${k.day_id}`))
+  const isSkipped = (week: number, dayId: string) => !sessionFor(week, dayId) && skips.has(`${week}:${dayId}`)
+  const resolved = (week: number, dayId: string) => !!sessionFor(week, dayId) || isSkipped(week, dayId)
+  const weekDone = (week: number) => days.length > 0 && days.every((d) => resolved(week, d.id))
+  const weeks = Array.from({ length: routine.weeks }, (_, i) => i + 1)
+  const pending = weeks.find((w) => !weekDone(w))
+  const finished = days.length > 0 && pending === undefined
+  const currentWeek = pending ?? routine.weeks
+  const total = routine.weeks * days.length
+  const completed = weeks.reduce((a, w) => a + days.filter((d) => resolved(w, d.id)).length, 0)
+  return {
+    currentWeek,
+    nextDay: finished ? null : (days.find((d) => !resolved(currentWeek, d.id))?.id ?? null),
+    finished,
+    completed,
+    total,
+    sessionFor,
+    isSkipped,
+    weekDone,
+  }
 }
 
 /** Objetivo de un ejercicio en una semana (si faltan semanas, se usa la última definida). */
@@ -39,12 +68,6 @@ export const dayLetter = (position: number) => String.fromCharCode(65 + (positio
 
 /** Días ordenados por posición. */
 export const sortDays = <T extends Pick<RoutineDay, 'position'>>(days: T[]) => [...days].sort((a, b) => a.position - b.position)
-
-/** Día del mesociclo programado para una fecha, si lo hay. */
-export function dayOn<T extends Pick<RoutineDay, 'weekday'>>(days: T[], date: Date = new Date()): T | undefined {
-  const wd = isoWeekday(date)
-  return days.find((d) => d.weekday === wd)
-}
 
 /** Texto compacto del objetivo: «4 × 8–10 · 62,5 kg · RIR 2». */
 export function targetLabel(t: WeekTarget): string {

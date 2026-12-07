@@ -7,14 +7,14 @@ import { ExerciseThumb } from '@/components/exercises'
 import { DuplicateModal, groupByOwner, ScheduleBadge, scheduleState, TEMPLATE } from '@/components/ownership'
 import { Avatar, ButtonLink, Card, EmptyState, ErrorState, IconButton, PageHeader, Select, Spinner } from '@/components/ui'
 import { friendlyError } from '@/lib/errors'
-import { daysLabel, mesoSize, mesoWeek } from '@/lib/mesocycle'
+import { daysLabel, mesoProgress, mesoSize } from '@/lib/mesocycle'
 
 const ALL = '__all'
 
 function RoutineCard({ r, onDuplicate }: { r: TrainerRoutine; onDuplicate: () => void }) {
   // Miniaturas sin repetir ejercicios que aparecen en varios días
   const items = allItems(r).filter((it, i, all) => all.findIndex((x) => x.exercise_id === it.exercise_id) === i)
-  const week = r.weeks > 1 && r.schedule && scheduleState(r.schedule) === 'active' ? mesoWeek(r.schedule.start_date, r.weeks) : null
+  const week = r.weeks > 1 && r.schedule && scheduleState(r.schedule) === 'active' ? mesoProgress(r).currentWeek : null
   return (
     <li className="relative">
       <Link to={`/rutinas/${r.id}`} className="block h-full rounded-[var(--radius-card)] border border-line bg-surface p-5 pr-14 transition-colors hover:border-brand-200">
