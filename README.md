@@ -33,6 +33,8 @@ Las migraciones versionadas están en `supabase/migrations/` y se aplican en ord
 1. `initial_schema` – tablas, funciones auxiliares, políticas RLS y RPC.
 2. `seed_catalog` – catálogo común de ejercicios y recetario.
 3. `fix_policy_recursion` – funciones `SECURITY DEFINER` para evitar recursión entre políticas.
+4. `routines_plans_per_client` – cada rutina y cada plan pertenece a un cliente o es una plantilla.
+5. `mesocycles` – días de entrenamiento y objetivos por semana.
 
 ### Seguridad
 
