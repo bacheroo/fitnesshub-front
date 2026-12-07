@@ -15,6 +15,7 @@ const Home = lazy(() => import('@/pages/Home'))
 const ProfilePage = lazy(() => import('@/pages/common/Profile'))
 const SettingsPage = lazy(() => import('@/pages/common/Settings'))
 const ExerciseDetail = lazy(() => import('@/pages/common/ExerciseDetail'))
+const RecipeDetail = lazy(() => import('@/pages/common/RecipeDetail'))
 const NotFound = lazy(() => import('@/pages/common/NotFound'))
 
 const ClientList = lazy(() => import('@/pages/trainer/ClientList'))
@@ -22,6 +23,7 @@ const ClientDetail = lazy(() => import('@/pages/trainer/ClientDetail'))
 const RoutineList = lazy(() => import('@/pages/trainer/RoutineList'))
 const RoutineEditor = lazy(() => import('@/pages/trainer/RoutineEditor'))
 const ExerciseLibrary = lazy(() => import('@/pages/trainer/ExerciseLibrary'))
+const RecipeLibrary = lazy(() => import('@/pages/trainer/RecipeLibrary'))
 
 const MyRoutines = lazy(() => import('@/pages/client/MyRoutines'))
 const RoutineView = lazy(() => import('@/pages/client/RoutineView'))
@@ -70,6 +72,8 @@ function AppRoutes() {
           <Route path="rutinas/:routineId" element={<RoutineEditor />} />
           <Route path="ejercicios" element={<ExerciseLibrary />} />
           <Route path="ejercicios/:exerciseId" element={<ExerciseDetail />} />
+          <Route path="recetas" element={<RecipeLibrary />} />
+          <Route path="recetas/:recipeId" element={<RecipeDetail />} />
           <Route path="perfil" element={<ProfilePage />} />
           <Route path="configuracion" element={<SettingsPage />} />
           <Route path="*" element={<NotFound />} />
