@@ -1,13 +1,14 @@
-import { Copy } from 'lucide-react'
+import { Copy, FileStack } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMyClients, type ClientLink } from '@/api/people'
-import { useDuplicateRoutine, type TrainerRoutine } from '@/api/training'
-import { Alert, Badge, Button, Field, Input, Modal, Select } from '@/components/ui'
+import { useDuplicateRoutine, useRoutines, type TrainerRoutine } from '@/api/training'
+import { Alert, Badge, Button, EmptyState, Field, Input, Modal, Select, Spinner } from '@/components/ui'
 import { useToast } from '@/components/ui/toast'
 import { isActiveOn } from '@/lib/analytics'
 import { friendlyError } from '@/lib/errors'
 import { formatDate, toISODate } from '@/lib/format'
+import { mesoSize } from '@/lib/mesocycle'
 
 export const TEMPLATE = '' // valor del selector para "plantilla (sin cliente)"
 
@@ -120,6 +121,59 @@ export function DuplicateModal({ kind, source, onClose }: { kind: Kind; source: 
         <OwnerSelect value={owner} onChange={setOwner} label="Para" />
         <Field label="Nombre de la copia">{(p) => <Input {...p} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
       </form>
+    </Modal>
+  )
+}
+
+/** Crea un mesociclo para un cliente a partir de una plantilla. */
+export function FromTemplateModal({ kind, clientId, clientName, onClose }: { kind: Kind; clientId: string; clientName: string; onClose: () => void }) {
+  const navigate = useNavigate()
+  const toast = useToast()
+  const { data: routines = [], isLoading } = useRoutines()
+  const dupRoutine = useDuplicateRoutine()
+  const templates = routines.filter((x) => !x.client_id)
+
+  const pick = async (t: TrainerRoutine) => {
+    try {
+      const created = await dupRoutine.mutateAsync({ clientId, name: t.name, source: t })
+      toast.success(`Creado para ${clientName}`)
+      onClose()
+      navigate(`${LABELS[kind].path}/${created.id}`)
+    } catch (err) {
+      toast.error(err)
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Usar una plantilla para ${clientName}`}>
+      {isLoading ? (
+        <Spinner />
+      ) : !templates.length ? (
+        <EmptyState
+          icon={<FileStack className="size-6" />}
+          title="No tienes plantillas"
+          description={`Crea un ${LABELS[kind].one} sin cliente, o duplica uno existente como plantilla.`}
+        />
+      ) : (
+        <ul className="divide-y divide-line">
+          {templates.map((t) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                onClick={() => pick(t)}
+                disabled={dupRoutine.isPending}
+                className="flex w-full items-center justify-between gap-3 px-1 py-3 text-left hover:bg-canvas disabled:opacity-60"
+              >
+                <span>
+                  <span className="block font-semibold">{t.name}</span>
+                  <span className="text-xs text-muted">{mesoSize(t.days.length, t.weeks)}</span>
+                </span>
+                <Copy className="size-5 text-brand-700" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Modal>
   )
 }
