@@ -1,20 +1,187 @@
-import { Lock, Trash2, Unlink } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Check, FileStack, Lock, Pencil, Plus, SkipForward, Trash2, Undo2, Unlink } from 'lucide-react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAddTrainerNote, useClientProfile, useDeleteTrainerNote, useEndLink, useIntake, useMyClients, useTrainerNotes } from '@/api/people'
+import { useRoutines, useSessions, useSkipDay, useUndoSkip, type TrainerRoutine } from '@/api/training'
 import { useMe } from '@/auth/AuthProvider'
-import { Avatar, Button, Card, CardHeader, EmptyState, ErrorState, IconButton, PageHeader, Spinner, Tabs, Textarea } from '@/components/ui'
+import { SessionList, VolumeChart } from '@/components/evolution'
+import { FromTemplateModal, ScheduleBadge, scheduleState } from '@/components/ownership'
+import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, ErrorState, IconButton, PageHeader, Spinner, Tabs, Textarea } from '@/components/ui'
 import { useToast } from '@/components/ui/toast'
 import { EXPERIENCE, GOALS } from '@/lib/constants'
 import { friendlyError } from '@/lib/errors'
-import { formatDate } from '@/lib/format'
+import { formatDate, formatShort } from '@/lib/format'
+import { daysLabel, mesoProgress, mesoSize } from '@/lib/mesocycle'
 
-// Las pestañas de entrenamiento, nutrición y medidas se añadirán con cada módulo.
-type Tab = 'intake' | 'notes'
+// Las pestañas de nutrición y medidas se añadirán con cada módulo.
+type Tab = 'training' | 'intake' | 'notes'
 const TABS: { id: Tab; label: string }[] = [
+  { id: 'training', label: 'Entrenamiento' },
   { id: 'intake', label: 'Valoración' },
   { id: 'notes', label: 'Notas privadas' },
 ]
+
+function OwnedItemsCard({
+  title,
+  empty,
+  createLabel,
+  createTo,
+  onFromTemplate,
+  children,
+}: {
+  title: string
+  empty: boolean
+  createLabel: string
+  createTo: string
+  onFromTemplate: () => void
+  children: ReactNode
+}) {
+  return (
+    <Card>
+      <CardHeader
+        title={title}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" onClick={onFromTemplate}>
+              <FileStack className="size-4" /> Desde plantilla
+            </Button>
+            <ButtonLink to={createTo} size="sm">
+              <Plus className="size-4" /> {createLabel}
+            </ButtonLink>
+          </div>
+        }
+      />
+      <div className="p-5">{empty ? <p className="text-sm text-muted">Todavía no hay ninguno.</p> : <ul className="flex flex-col gap-2">{children}</ul>}</div>
+    </Card>
+  )
+}
+
+/** Progreso del cliente en un mesociclo: permite saltar un día que no pueda hacer para que no se quede parado. */
+function MesoTracker({ r, clientName }: { r: TrainerRoutine; clientName: string }) {
+  const toast = useToast()
+  const skip = useSkipDay()
+  const undo = useUndoSkip()
+  const progress = mesoProgress(r)
+  const week = progress.currentWeek
+  const dayName = (id: string) => r.days.find((d) => d.id === id)?.name ?? 'Día'
+  const skipped = r.skips.filter((k) => progress.isSkipped(k.week, k.day_id)).sort((a, b) => a.week - b.week)
+
+  const onSkip = (dayId: string) => {
+    if (!confirm(`¿Saltar «${dayName(dayId)}» de la semana ${week}? ${clientName} ya no tendrá que hacerlo. Podrás deshacerlo.`)) return
+    skip.mutate({ routine_id: r.id, day_id: dayId, week }, { onSuccess: () => toast.success('Día saltado'), onError: (e) => toast.error(e) })
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title={`Progreso en ${r.name}`}
+        subtitle={progress.finished ? `Completado · ${progress.total} sesiones` : `Semana ${week} de ${r.weeks} · ${progress.completed} de ${progress.total} sesiones`}
+      />
+      <div className="flex flex-col gap-3 p-5">
+        {!progress.finished && (
+          <ul className="divide-y divide-line rounded-xl border border-line">
+            {r.days.map((d) => {
+              const session = progress.sessionFor(week, d.id)
+              const isSkipped = progress.isSkipped(week, d.id)
+              return (
+                <li key={d.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+                  <span className="min-w-0 flex-1 font-medium">{d.name}</span>
+                  {session ? (
+                    <Badge tone="brand">
+                      <Check className="size-3" /> {formatShort(session.performed_on)}
+                    </Badge>
+                  ) : isSkipped ? (
+                    <Badge>Saltado</Badge>
+                  ) : (
+                    <Button variant="ghost" size="sm" onClick={() => onSkip(d.id)} disabled={skip.isPending}>
+                      <SkipForward className="size-4" /> Saltar
+                    </Button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {skipped.length > 0 && (
+          <div>
+            <p className="mb-1 text-xs font-semibold text-muted uppercase">Días saltados</p>
+            <ul className="flex flex-col gap-1">
+              {skipped.map((k) => (
+                <li key={k.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span>
+                    {dayName(k.day_id)} · semana {k.week}
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => undo.mutate(k.id, { onError: (e) => toast.error(e) })} disabled={undo.isPending}>
+                    <Undo2 className="size-4" /> Deshacer
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+function Training({ clientId, clientName }: { clientId: string; clientName: string }) {
+  const { data: routines = [], isLoading } = useRoutines()
+  const { data: sessions = [] } = useSessions(clientId)
+  const [fromTemplate, setFromTemplate] = useState(false)
+  const mine = routines.filter((r) => r.client_id === clientId)
+
+  return (
+    <div className="flex flex-col gap-6">
+      {isLoading ? (
+        <Spinner />
+      ) : (
+        <OwnedItemsCard
+          title={`Mesociclos de ${clientName}`}
+          empty={!mine.length}
+          createLabel="Crear mesociclo"
+          createTo={`/rutinas/nueva?cliente=${clientId}`}
+          onFromTemplate={() => setFromTemplate(true)}
+        >
+          {mine.map((r) => (
+            <li key={r.id}>
+              <Link to={`/rutinas/${r.id}`} className="flex flex-wrap items-center gap-3 rounded-xl bg-canvas p-3 hover:bg-brand-50">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{r.name}</p>
+                  <p className="text-xs text-muted">
+                    {mesoSize(r.days.length, r.weeks)}
+                    {r.weeks > 1 && r.schedule && scheduleState(r.schedule) === 'active' && ` · semana ${mesoProgress(r).currentWeek} de ${r.weeks}`}
+                    {r.schedule && ` · ${formatDate(r.schedule.start_date)}${r.schedule.end_date ? ` – ${formatDate(r.schedule.end_date)}` : ' en adelante'}`}
+                  </p>
+                  <p className="text-xs text-muted">{daysLabel(r.days)}</p>
+                </div>
+                <ScheduleBadge schedule={r.schedule} />
+                <Pencil className="size-4 text-muted" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </OwnedItemsCard>
+      )}
+      {mine
+        .filter((r) => r.schedule && r.days.length && scheduleState(r.schedule) !== 'upcoming' && (!mesoProgress(r).finished || r.skips.length > 0))
+        .map((r) => (
+          <MesoTracker key={r.id} r={r} clientName={clientName} />
+        ))}
+      <Card>
+        <CardHeader title="Volumen de carga por sesión" />
+        <div className="p-5">
+          <VolumeChart sessions={sessions} />
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Sesiones registradas" />
+        <div className="px-5">
+          <SessionList sessions={sessions} />
+        </div>
+      </Card>
+      {fromTemplate && <FromTemplateModal kind="routine" clientId={clientId} clientName={clientName} onClose={() => setFromTemplate(false)} />}
+    </div>
+  )
+}
 
 function Intake({ clientId }: { clientId: string }) {
   const { data: intake, isLoading } = useIntake(clientId)
@@ -112,7 +279,7 @@ export default function ClientDetail() {
   const toast = useToast()
   const { data: clients, isLoading } = useMyClients()
   const end = useEndLink()
-  const [tab, setTab] = useState<Tab>('intake')
+  const [tab, setTab] = useState<Tab>('training')
   const link = useMemo(() => clients?.find((c) => c.client_id === clientId), [clients, clientId])
 
   if (isLoading) return <Spinner />
@@ -149,6 +316,7 @@ export default function ClientDetail() {
       <div className="mb-6">
         <Tabs tabs={TABS} value={tab} onChange={setTab} label="Secciones de la ficha" />
       </div>
+      {tab === 'training' && <Training clientId={clientId} clientName={link.client.full_name || 'este cliente'} />}
       {tab === 'intake' && <Intake clientId={clientId} />}
       {tab === 'notes' && <Notes clientId={clientId} />}
     </>
