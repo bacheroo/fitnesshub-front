@@ -1,12 +1,82 @@
-import { Trash2 } from 'lucide-react'
+import { Minus as Flat, Trash2, TrendingDown, TrendingUp } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { SessionWithSets } from '@/api/training'
-import { EmptyState, IconButton } from '@/components/ui'
-import { MEAL_TYPES } from '@/lib/constants'
+import { Button, EmptyState, IconButton, Select } from '@/components/ui'
+import { movingAverage, weeklyTrend } from '@/lib/analytics'
+import { MEAL_TYPES, MEASUREMENT_FIELDS, type MeasurementKey } from '@/lib/constants'
 import { formatDate, formatNumber, formatShort, setLabel } from '@/lib/format'
-import type { MealLog } from '@/lib/types'
+import type { BodyMeasurement, MealLog } from '@/lib/types'
 
 const axis = { fontSize: 12, fill: 'var(--color-muted)' }
+
+export function MeasurementChart({
+  measurements,
+  initial = 'weight_kg',
+  compact = false,
+}: {
+  measurements: BodyMeasurement[]
+  initial?: MeasurementKey
+  /** Solo la línea de la medida inicial, sin selector, tendencia ni nota explicativa. */
+  compact?: boolean
+}) {
+  const available = MEASUREMENT_FIELDS.filter((f) => measurements.some((m) => m[f.key] != null))
+  const [selected, setMetric] = useState<MeasurementKey>(available.find((f) => f.key === initial)?.key ?? available[0]?.key ?? initial)
+  const metric = compact ? initial : selected
+  const field = MEASUREMENT_FIELDS.find((f) => f.key === metric)!
+
+  const points = useMemo(
+    () =>
+      [...measurements]
+        .filter((m) => m[metric] != null)
+        .sort((a, b) => a.measured_on.localeCompare(b.measured_on))
+        .map((m) => ({ date: m.measured_on, label: formatShort(m.measured_on), value: Number(m[metric]) })),
+    [measurements, metric],
+  )
+  const data = movingAverage(points)
+  const trend = weeklyTrend(points)
+
+  if (compact ? !points.length : !available.length) return <EmptyState title="Sin medidas registradas" description="Cuando haya registros verás aquí la tendencia." />
+
+  return (
+    <div>
+      {!compact && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <Select aria-label="Medida a mostrar" value={metric} onChange={(e) => setMetric(e.target.value as MeasurementKey)} className="w-auto">
+            {available.map((f) => (
+              <option key={f.key} value={f.key}>
+                {f.label} ({f.unit})
+              </option>
+            ))}
+          </Select>
+          {trend !== null && (
+            <p className="flex items-center gap-1.5 text-sm text-muted">
+              {Math.abs(trend) < 0.05 ? <Flat className="size-4" /> : trend > 0 ? <TrendingUp className="size-4" /> : <TrendingDown className="size-4" />}
+              Tendencia: {trend > 0 ? '+' : ''}
+              {formatNumber(trend, 2)} {field.unit}/semana
+            </p>
+          )}
+        </div>
+      )}
+      <div className={compact ? 'h-48' : 'h-64'} role="img" aria-label={`Evolución de ${field.label.toLowerCase()}`}>
+        <ResponsiveContainer>
+          <LineChart data={data} margin={{ left: -8, right: 8, top: 8 }}>
+            <CartesianGrid stroke="var(--color-line)" vertical={false} />
+            <XAxis dataKey="label" tick={axis} />
+            <YAxis tick={axis} domain={['auto', 'auto']} width={48} />
+            <Tooltip
+              formatter={(v: number, name) => [`${formatNumber(v, 1)} ${field.unit}`, name === 'avg' ? 'Media móvil' : field.label]}
+              contentStyle={{ borderRadius: 12, border: '1px solid var(--color-line)' }}
+            />
+            <Line type="monotone" dataKey="value" stroke="var(--color-brand-200)" strokeWidth={1.5} dot={{ r: 3, fill: 'var(--color-brand-200)' }} />
+            <Line type="monotone" dataKey="avg" stroke="var(--color-brand-700)" strokeWidth={2.5} dot={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      {!compact && <p className="mt-2 text-xs text-muted">La línea gruesa es la media móvil de los últimos 3 registros: refleja la tendencia mejor que un valor aislado.</p>}
+    </div>
+  )
+}
 
 /** Volumen total (kg × reps) por sesión. */
 export function VolumeChart({ sessions }: { sessions: SessionWithSets[] }) {
@@ -65,6 +135,55 @@ export function SessionList({ sessions, onDelete }: { sessions: SessionWithSets[
               ))}
             </ul>
             {s.notes && <p className="mt-2 text-sm italic text-ink/80">“{s.notes}”</p>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+export function MeasurementList({
+  measurements,
+  onDelete,
+  onEdit,
+}: {
+  measurements: BodyMeasurement[]
+  onDelete?: (id: string) => void
+  onEdit?: (m: BodyMeasurement) => void
+}) {
+  if (!measurements.length) return <EmptyState title="Sin medidas registradas" />
+  return (
+    <ul className="divide-y divide-line">
+      {measurements.map((m) => {
+        const values = MEASUREMENT_FIELDS.filter((f) => m[f.key] != null)
+        return (
+          <li key={m.id} className="py-4">
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-semibold">{formatDate(m.measured_on)}</p>
+              <div className="flex">
+                {onEdit && (
+                  <Button variant="ghost" size="sm" onClick={() => onEdit(m)}>
+                    Editar
+                  </Button>
+                )}
+                {onDelete && (
+                  <IconButton label="Eliminar registro" onClick={() => onDelete(m.id)}>
+                    <Trash2 className="size-4" />
+                  </IconButton>
+                )}
+              </div>
+            </div>
+            <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+              {values.map((f) => (
+                <div key={f.key}>
+                  <dt className="inline text-muted">{f.label}: </dt>
+                  <dd className="inline font-semibold">
+                    {formatNumber(Number(m[f.key]))} {f.unit}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {m.notes && <p className="mt-1 text-sm italic text-ink/80">“{m.notes}”</p>}
           </li>
         )
       })}

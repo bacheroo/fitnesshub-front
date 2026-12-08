@@ -3,9 +3,10 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMealLogs, usePlans } from '@/api/nutrition'
 import { useAddTrainerNote, useClientProfile, useDeleteTrainerNote, useEndLink, useIntake, useMyClients, useTrainerNotes } from '@/api/people'
+import { useMeasurements, weeklyMeasures } from '@/api/tracking'
 import { useRoutines, useSessions, useSkipDay, useUndoSkip, type TrainerRoutine } from '@/api/training'
 import { useMe } from '@/auth/AuthProvider'
-import { MealLogList, SessionList, VolumeChart } from '@/components/evolution'
+import { MealLogList, MeasurementChart, MeasurementList, SessionList, VolumeChart } from '@/components/evolution'
 import { MacroProgress } from '@/components/nutrition'
 import { FromTemplateModal, ScheduleBadge, scheduleState } from '@/components/ownership'
 import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, ErrorState, IconButton, PageHeader, Spinner, Tabs, Textarea } from '@/components/ui'
@@ -15,11 +16,12 @@ import { friendlyError } from '@/lib/errors'
 import { addDays, formatDate, formatShort, toISODate } from '@/lib/format'
 import { daysLabel, mesoProgress, mesoSize } from '@/lib/mesocycle'
 
-// Las pestañas de medidas y hábitos se añadirán con cada módulo.
-type Tab = 'training' | 'nutrition' | 'intake' | 'notes'
+// La pestaña de hábitos se añadirá con su módulo.
+type Tab = 'training' | 'nutrition' | 'body' | 'intake' | 'notes'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'training', label: 'Entrenamiento' },
   { id: 'nutrition', label: 'Nutrición' },
+  { id: 'body', label: 'Medidas' },
   { id: 'intake', label: 'Valoración' },
   { id: 'notes', label: 'Notas privadas' },
 ]
@@ -259,6 +261,36 @@ function Nutrition({ clientId, clientName }: { clientId: string; clientName: str
   )
 }
 
+function Body({ clientId }: { clientId: string }) {
+  const { data: measurements = [], isLoading } = useMeasurements(clientId)
+  if (isLoading) return <Spinner />
+  const today = toISODate()
+  const weightToday = measurements.some((m) => m.measured_on === today && m.weight_kg != null)
+  const week = weeklyMeasures(measurements)
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap gap-2">
+        <Badge tone={weightToday ? 'brand' : 'warn'}>{weightToday ? 'Peso de hoy anotado' : 'Peso de hoy pendiente'}</Badge>
+        <Badge tone={week.entry ? 'brand' : 'warn'}>
+          {week.entry ? `Medidas de la semana: ${formatShort(week.entry.measured_on)}` : 'Medidas de la semana pendientes'}
+        </Badge>
+      </div>
+      <Card>
+        <CardHeader title="Evolución" />
+        <div className="p-5">
+          <MeasurementChart measurements={measurements} />
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Registros" />
+        <div className="px-5">
+          <MeasurementList measurements={measurements} />
+        </div>
+      </Card>
+    </div>
+  )
+}
+
 function Intake({ clientId }: { clientId: string }) {
   const { data: intake, isLoading } = useIntake(clientId)
   const { data: profile } = useClientProfile(clientId)
@@ -395,6 +427,7 @@ export default function ClientDetail() {
       </div>
       {tab === 'training' && <Training clientId={clientId} clientName={link.client.full_name || 'este cliente'} />}
       {tab === 'nutrition' && <Nutrition clientId={clientId} clientName={link.client.full_name || 'este cliente'} />}
+      {tab === 'body' && <Body clientId={clientId} />}
       {tab === 'intake' && <Intake clientId={clientId} />}
       {tab === 'notes' && <Notes clientId={clientId} />}
     </>
