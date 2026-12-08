@@ -1,17 +1,18 @@
 import { Check, FileStack, Lock, Pencil, Plus, SkipForward, Trash2, Undo2, Unlink } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { usePlans } from '@/api/nutrition'
+import { useMealLogs, usePlans } from '@/api/nutrition'
 import { useAddTrainerNote, useClientProfile, useDeleteTrainerNote, useEndLink, useIntake, useMyClients, useTrainerNotes } from '@/api/people'
 import { useRoutines, useSessions, useSkipDay, useUndoSkip, type TrainerRoutine } from '@/api/training'
 import { useMe } from '@/auth/AuthProvider'
-import { SessionList, VolumeChart } from '@/components/evolution'
+import { MealLogList, SessionList, VolumeChart } from '@/components/evolution'
+import { MacroProgress } from '@/components/nutrition'
 import { FromTemplateModal, ScheduleBadge, scheduleState } from '@/components/ownership'
 import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, ErrorState, IconButton, PageHeader, Spinner, Tabs, Textarea } from '@/components/ui'
 import { useToast } from '@/components/ui/toast'
 import { EXPERIENCE, GOALS, SEX_LABELS } from '@/lib/constants'
 import { friendlyError } from '@/lib/errors'
-import { formatDate, formatShort } from '@/lib/format'
+import { addDays, formatDate, formatShort, toISODate } from '@/lib/format'
 import { daysLabel, mesoProgress, mesoSize } from '@/lib/mesocycle'
 
 // Las pestañas de medidas y hábitos se añadirán con cada módulo.
@@ -187,40 +188,74 @@ function Training({ clientId, clientName }: { clientId: string; clientName: stri
 
 function Nutrition({ clientId, clientName }: { clientId: string; clientName: string }) {
   const { data: plans = [], isLoading } = usePlans()
+  const from = toISODate(addDays(new Date(), -13))
+  const { data: logs = [] } = useMealLogs(clientId, { from })
   const [fromTemplate, setFromTemplate] = useState(false)
   const mine = plans.filter((p) => p.client_id === clientId)
+  const current = mine
+    .filter((p) => scheduleState(p.schedule) === 'active')
+    .sort((a, b) => (b.schedule?.start_date ?? '').localeCompare(a.schedule?.start_date ?? ''))[0]
+
+  const days = new Set(logs.map((l) => l.logged_on)).size
+  const sum = logs.reduce(
+    (a, l) => ({ kcal: a.kcal + (l.kcal ?? 0), protein: a.protein + (l.protein_g ?? 0), carbs: a.carbs + (l.carbs_g ?? 0), fat: a.fat + (l.fat_g ?? 0) }),
+    { kcal: 0, protein: 0, carbs: 0, fat: 0 },
+  )
+  const perDay = days ? { kcal: sum.kcal / days, protein: sum.protein / days, carbs: sum.carbs / days, fat: sum.fat / days } : sum
 
   return (
-    <>
-      {isLoading ? (
-        <Spinner />
-      ) : (
-        <OwnedItemsCard
-          title={`Planes de ${clientName}`}
-          empty={!mine.length}
-          createLabel="Crear plan"
-          createTo={`/nutricion/nuevo?cliente=${clientId}`}
-          onFromTemplate={() => setFromTemplate(true)}
-        >
-          {mine.map((p) => (
-            <li key={p.id}>
-              <Link to={`/nutricion/${p.id}`} className="flex items-center gap-3 rounded-xl bg-canvas p-3 hover:bg-brand-50">
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{p.name}</p>
-                  <p className="text-xs text-muted">
-                    {p.meals.length} opciones
-                    {p.schedule && ` · ${formatDate(p.schedule.start_date)}${p.schedule.end_date ? ` – ${formatDate(p.schedule.end_date)}` : ' en adelante'}`}
-                  </p>
-                </div>
-                <ScheduleBadge schedule={p.schedule} />
-                <Pencil className="size-4 text-muted" aria-hidden />
-              </Link>
-            </li>
-          ))}
-        </OwnedItemsCard>
-      )}
+    <div className="flex flex-col gap-6">
+      <div className="grid gap-6 lg:grid-cols-2">
+        {isLoading ? (
+          <Spinner />
+        ) : (
+          <OwnedItemsCard
+            title={`Planes de ${clientName}`}
+            empty={!mine.length}
+            createLabel="Crear plan"
+            createTo={`/nutricion/nuevo?cliente=${clientId}`}
+            onFromTemplate={() => setFromTemplate(true)}
+          >
+            {mine.map((p) => (
+              <li key={p.id}>
+                <Link to={`/nutricion/${p.id}`} className="flex items-center gap-3 rounded-xl bg-canvas p-3 hover:bg-brand-50">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{p.name}</p>
+                    <p className="text-xs text-muted">
+                      {p.meals.length} opciones
+                      {p.schedule && ` · ${formatDate(p.schedule.start_date)}${p.schedule.end_date ? ` – ${formatDate(p.schedule.end_date)}` : ' en adelante'}`}
+                    </p>
+                  </div>
+                  <ScheduleBadge schedule={p.schedule} />
+                  <Pencil className="size-4 text-muted" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </OwnedItemsCard>
+        )}
+        <Card>
+          <CardHeader title="Media diaria (14 días)" subtitle={days ? `${days} ${days === 1 ? 'día' : 'días'} con registros · frente a ${current?.name ?? 'sin plan vigente'}` : 'Sin registros'} />
+          <div className="p-5">
+            <MacroProgress
+              consumed={perDay}
+              target={{
+                kcal: current?.kcal_target ?? null,
+                protein: current?.protein_target_g ?? null,
+                carbs: current?.carbs_target_g ?? null,
+                fat: current?.fat_target_g ?? null,
+              }}
+            />
+          </div>
+        </Card>
+      </div>
+      <Card>
+        <CardHeader title="Comidas registradas (14 días)" />
+        <div className="px-5">
+          <MealLogList logs={logs} />
+        </div>
+      </Card>
       {fromTemplate && <FromTemplateModal kind="plan" clientId={clientId} clientName={clientName} onClose={() => setFromTemplate(false)} />}
-    </>
+    </div>
   )
 }
 
