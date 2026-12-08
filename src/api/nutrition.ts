@@ -4,7 +4,7 @@ import { DEFAULT_MACRO_SPLIT } from '@/lib/constants'
 import { unwrap } from '@/lib/errors'
 import { toISODate } from '@/lib/format'
 import { supabase } from '@/lib/supabase'
-import type { MealType, NutritionAssignment, NutritionPlan, NutritionPlanMealWithRecipe, Recipe, Sex } from '@/lib/types'
+import type { MealLog, MealType, NutritionAssignment, NutritionPlan, NutritionPlanMealWithRecipe, Recipe, Sex } from '@/lib/types'
 
 /** Macros por defecto (g) a partir de las kcal: proteína e hidratos 4 kcal/g, grasa 9 kcal/g. */
 export function defaultMacros(kcal: number, sex: Sex) {
@@ -267,5 +267,112 @@ export function useDeletePlan() {
     mutationFn: async (id: string) => unwrap(await supabase.from('nutrition_plans').delete().eq('id', id)),
     // El plan borrado no se vuelve a pedir: ya no existe.
     onSuccess: (_d, id) => qc.invalidateQueries({ predicate: (q) => !(q.queryKey[0] === 'plan' && q.queryKey[1] === id) }),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Asignación de planes
+// ---------------------------------------------------------------------------
+
+export interface NutritionAssignmentWithPlan extends NutritionAssignment {
+  plan: PlanWithMeals
+}
+
+export function useNutritionAssignments(filter: { clientId?: string; planId?: string }) {
+  return useQuery({
+    queryKey: ['nutrition-assignments', filter],
+    enabled: !!(filter.clientId || filter.planId),
+    queryFn: async () => {
+      let q = supabase
+        .from('nutrition_assignments')
+        .select(`*, plan:nutrition_plans(${PLAN_SELECT})`)
+        .order('start_date', { ascending: false })
+      if (filter.clientId) q = q.eq('client_id', filter.clientId)
+      if (filter.planId) q = q.eq('plan_id', filter.planId)
+      const rows = unwrap(await q) as NutritionAssignmentWithPlan[]
+      return rows.filter((r) => r.plan).map((r) => ({ ...r, plan: sortMeals(r.plan) }))
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Registro de comidas
+// ---------------------------------------------------------------------------
+
+export function useMealLogs(clientId: string | undefined, range: { from: string; to?: string }) {
+  return useQuery({
+    queryKey: ['meal-logs', clientId, range],
+    enabled: !!clientId,
+    queryFn: async () => {
+      let q = supabase
+        .from('meal_logs')
+        .select('*')
+        .eq('client_id', clientId!)
+        .gte('logged_on', range.from)
+        .order('logged_on', { ascending: false })
+        .order('created_at')
+      if (range.to) q = q.lte('logged_on', range.to)
+      return unwrap(await q) as MealLog[]
+    },
+  })
+}
+
+export function useAddMealLog() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (m: Omit<MealLog, 'id' | 'created_at' | 'plan_choice'>) =>
+      unwrap(await supabase.from('meal_logs').insert({ ...m, plan_choice: false })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['meal-logs'] }),
+  })
+}
+
+/**
+ * Elige una opción del plan para una comida y día (sustituye la elección anterior).
+ * Si se vuelve a pulsar la opción ya elegida, se quita la elección.
+ */
+export function useChooseMeal(clientId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      date,
+      meal,
+      recipe,
+      servings,
+      current,
+    }: {
+      date: string
+      meal: MealType
+      recipe: Recipe
+      servings: number
+      current: MealLog | undefined
+    }) => {
+      if (current) unwrap(await supabase.from('meal_logs').delete().eq('id', current.id))
+      if (current?.recipe_id === recipe.id) return null
+      const v = scaled(recipe, servings)
+      return unwrap(
+        await supabase.from('meal_logs').insert({
+          client_id: clientId,
+          logged_on: date,
+          meal_type: meal,
+          recipe_id: recipe.id,
+          description: recipe.name,
+          servings,
+          kcal: v.kcal,
+          protein_g: v.protein,
+          carbs_g: v.carbs,
+          fat_g: v.fat,
+          plan_choice: true,
+        }),
+      )
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['meal-logs'] }),
+  })
+}
+
+export function useDeleteMealLog() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('meal_logs').delete().eq('id', id)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['meal-logs'] }),
   })
 }
