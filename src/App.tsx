@@ -31,6 +31,7 @@ const MyRoutines = lazy(() => import('@/pages/client/MyRoutines'))
 const RoutineView = lazy(() => import('@/pages/client/RoutineView'))
 const WorkoutLogger = lazy(() => import('@/pages/client/WorkoutLogger'))
 const MyNutrition = lazy(() => import('@/pages/client/MyNutrition'))
+const Measurements = lazy(() => import('@/pages/client/Measurements'))
 
 function FullScreenLoader() {
   return (
@@ -97,6 +98,7 @@ function AppRoutes() {
         <Route path="ejercicios/:exerciseId" element={<ExerciseDetail />} />
         <Route path="nutricion" element={<MyNutrition />} />
         <Route path="recetas/:recipeId" element={<RecipeDetail />} />
+        <Route path="medidas" element={<Measurements />} />
         <Route path="perfil" element={<ProfilePage />} />
         <Route path="configuracion" element={<SettingsPage />} />
         <Route path="*" element={<NotFound />} />
