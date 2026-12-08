@@ -30,6 +30,7 @@ const RecipeLibrary = lazy(() => import('@/pages/trainer/RecipeLibrary'))
 const MyRoutines = lazy(() => import('@/pages/client/MyRoutines'))
 const RoutineView = lazy(() => import('@/pages/client/RoutineView'))
 const WorkoutLogger = lazy(() => import('@/pages/client/WorkoutLogger'))
+const MyNutrition = lazy(() => import('@/pages/client/MyNutrition'))
 
 function FullScreenLoader() {
   return (
@@ -94,6 +95,8 @@ function AppRoutes() {
         <Route path="entrenar/:assignmentId" element={<RoutineView />} />
         <Route path="entrenar/:assignmentId/sesion/:dayId" element={<WorkoutLogger />} />
         <Route path="ejercicios/:exerciseId" element={<ExerciseDetail />} />
+        <Route path="nutricion" element={<MyNutrition />} />
+        <Route path="recetas/:recipeId" element={<RecipeDetail />} />
         <Route path="perfil" element={<ProfilePage />} />
         <Route path="configuracion" element={<SettingsPage />} />
         <Route path="*" element={<NotFound />} />

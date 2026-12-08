@@ -2,7 +2,9 @@ import { Trash2 } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { SessionWithSets } from '@/api/training'
 import { EmptyState, IconButton } from '@/components/ui'
+import { MEAL_TYPES } from '@/lib/constants'
 import { formatDate, formatNumber, formatShort, setLabel } from '@/lib/format'
+import type { MealLog } from '@/lib/types'
 
 const axis = { fontSize: 12, fill: 'var(--color-muted)' }
 
@@ -66,6 +68,44 @@ export function SessionList({ sessions, onDelete }: { sessions: SessionWithSets[
           </li>
         )
       })}
+    </ul>
+  )
+}
+
+export function MealLogList({
+  logs,
+  hideCalories,
+  onDelete,
+  showDate = true,
+}: {
+  logs: MealLog[]
+  hideCalories?: boolean
+  onDelete?: (id: string) => void
+  showDate?: boolean
+}) {
+  if (!logs.length) return <EmptyState title="Sin comidas registradas" />
+  return (
+    <ul className="divide-y divide-line">
+      {logs.map((l) => (
+        <li key={l.id} className="py-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-semibold">{l.description}</p>
+              <p className="text-xs text-muted">
+                {showDate && `${formatDate(l.logged_on)} · `}
+                {MEAL_TYPES[l.meal_type]} · {formatNumber(l.servings, 2)} {l.servings === 1 ? 'ración' : 'raciones'}
+                {l.kcal != null && !hideCalories && ` · ${formatNumber(l.kcal, 0)} kcal`}
+                {l.protein_g != null && ` · P ${formatNumber(l.protein_g, 0)} g`}
+              </p>
+            </div>
+            {onDelete && (
+              <IconButton label="Eliminar comida" onClick={() => onDelete(l.id)}>
+                <Trash2 className="size-4" />
+              </IconButton>
+            )}
+          </div>
+        </li>
+      ))}
     </ul>
   )
 }
