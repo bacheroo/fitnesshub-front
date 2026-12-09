@@ -238,6 +238,11 @@ reset role;
 insert into r(test,ok) select 'borrar una medida conserva el hilo del cliente', (select count(*) from public.feedback_comments where target_type='body' and client_id='00000000-0000-0000-0000-0000000000c1')=1;
 
 -- Desvinculación y borrado de cuenta
+-- T1 usa un ejercicio y una receta propios en su mesociclo y su plan (no se borran en cascada)
+insert into public.exercises(id, owner_id, name, primary_muscle, equipment) values ('00000000-0000-0000-0000-00000000e001','00000000-0000-0000-0000-0000000000a1','Ejercicio T1','chest','barbell');
+insert into public.recipes(id, owner_id, name, meal_type, kcal) values ('00000000-0000-0000-0000-00000000e002','00000000-0000-0000-0000-0000000000a1','Receta T1','lunch',500);
+insert into public.routine_exercises(routine_id, day_id, exercise_id, week_targets) values ('00000000-0000-0000-0000-00000000f001','00000000-0000-0000-0000-00000000f101','00000000-0000-0000-0000-00000000e001','[{"sets":3}]');
+insert into public.nutrition_plan_meals(plan_id, meal_type, recipe_id) values ('00000000-0000-0000-0000-00000000d001','dinner','00000000-0000-0000-0000-00000000e002');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}', true);
 set local role authenticated;
 update public.trainer_clients set status='ended', ended_at=now() where client_id='00000000-0000-0000-0000-0000000000c1';
@@ -249,6 +254,7 @@ select public.delete_my_account();
 set constraints all immediate;
 reset role;
 insert into r(test,ok) select 'borrar cuenta elimina usuario y datos en cascada', not exists(select 1 from auth.users where id='00000000-0000-0000-0000-0000000000a1') and not exists(select 1 from public.routines where trainer_id='00000000-0000-0000-0000-0000000000a1');
+insert into r(test,ok) select 'borrar cuenta de entrenador con ejercicios y recetas propios en uso', not exists(select 1 from public.exercises where owner_id='00000000-0000-0000-0000-0000000000a1') and not exists(select 1 from public.recipes where owner_id='00000000-0000-0000-0000-0000000000a1') and not exists(select 1 from public.nutrition_plans where trainer_id='00000000-0000-0000-0000-0000000000a1');
 
 -- Usuario anónimo
 set local role anon;

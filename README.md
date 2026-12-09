@@ -62,6 +62,7 @@ Las migraciones versionadas están en `supabase/migrations/` y se aplican en ord
 13. `feedback_conversations` – conversaciones entre cliente y entrenador con marca de leído.
 14. `feedback_single_threads` – un hilo único por cliente para comidas y otro para medidas.
 15. `ingredient_amounts` – gramos exactos de los ingredientes que se miden por piezas.
+16. `delete_account_own_content` – borrar la cuenta de un entrenador aunque sus ejercicios o recetas propios estén en uso.
 
 ### Seguridad
 
@@ -77,7 +78,7 @@ Las migraciones versionadas están en `supabase/migrations/` y se aplican en ord
 
 - **Unitarias** (`npm test`): cálculos de nutrición, ingredientes, mesociclos, adherencia, exportación de datos y
   mensajes de error.
-- **Seguridad** (`supabase/tests/rls_test.sql`): 55 pruebas de las políticas. Crea usuarios ficticios, simula
+- **Seguridad** (`supabase/tests/rls_test.sql`): 56 pruebas de las políticas. Crea usuarios ficticios, simula
   cada rol y deshace todo con `ROLLBACK`. Se ejecuta desde el SQL Editor de Supabase; todas las filas deben
   devolver `ok = true`.
 
