@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { BookOpen, ClipboardList, Dumbbell, Home, LogOut, Menu, Ruler, Salad, Settings, User, Users, X, type LucideIcon } from 'lucide-react'
+import { BookOpen, ClipboardList, Dumbbell, History, Home, ListChecks, LogOut, Menu, Ruler, Salad, Settings, User, Users, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth, useMe } from '@/auth/AuthProvider'
@@ -28,6 +28,8 @@ const CLIENT_NAV: NavItem[] = [
   { to: '/entrenar', label: 'Entrenar', icon: Dumbbell, mobile: true },
   { to: '/nutricion', label: 'Nutrición', icon: Salad, mobile: true },
   { to: '/medidas', label: 'Medidas', icon: Ruler, mobile: true },
+  { to: '/habitos', label: 'Hábitos', icon: ListChecks },
+  { to: '/historial', label: 'Historial', icon: History },
 ]
 
 const ACCOUNT_NAV: NavItem[] = [
