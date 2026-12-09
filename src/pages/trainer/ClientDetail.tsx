@@ -1,24 +1,26 @@
-import { Check, FileStack, Lock, Pencil, Plus, SkipForward, Trash2, Undo2, Unlink } from 'lucide-react'
+import { Check, Dumbbell, FileStack, Lock, Pencil, Plus, Scale, SkipForward, Trash2, Undo2, Unlink } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMealLogs, usePlans } from '@/api/nutrition'
 import { useAddTrainerNote, useClientProfile, useDeleteTrainerNote, useEndLink, useIntake, useMyClients, useTrainerNotes } from '@/api/people'
 import { useDeleteHabit, useHabitLogs, useHabits, useMeasurements, useSaveHabit, weeklyMeasures } from '@/api/tracking'
-import { useRoutines, useSessions, useSkipDay, useUndoSkip, type TrainerRoutine } from '@/api/training'
+import { useRoutineAssignments, useRoutines, useSessions, useSkipDay, useUndoSkip, type TrainerRoutine } from '@/api/training'
 import { useMe } from '@/auth/AuthProvider'
-import { MealLogList, MeasurementChart, MeasurementList, SessionList, VolumeChart } from '@/components/evolution'
+import { ActivityChart, AdherenceTile, MealLogList, MeasurementChart, MeasurementList, SessionList, VolumeChart } from '@/components/evolution'
 import { HabitWeekGrid } from '@/components/habits'
 import { MacroProgress } from '@/components/nutrition'
 import { FromTemplateModal, ScheduleBadge, scheduleState } from '@/components/ownership'
-import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, ErrorState, Field, IconButton, Input, PageHeader, Select, Spinner, Tabs, Textarea } from '@/components/ui'
+import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, ErrorState, Field, IconButton, Input, PageHeader, Select, Spinner, StatTile, Tabs, Textarea } from '@/components/ui'
 import { useToast } from '@/components/ui/toast'
+import { isActiveOn } from '@/lib/analytics'
 import { EXPERIENCE, GOALS, SEX_LABELS } from '@/lib/constants'
 import { friendlyError } from '@/lib/errors'
-import { addDays, formatDate, formatShort, startOfWeek, toISODate } from '@/lib/format'
+import { addDays, formatDate, formatNumber, formatShort, startOfWeek, toISODate } from '@/lib/format'
 import { daysLabel, mesoProgress, mesoSize } from '@/lib/mesocycle'
 
-type Tab = 'training' | 'nutrition' | 'body' | 'habits' | 'intake' | 'notes'
+type Tab = 'summary' | 'training' | 'nutrition' | 'body' | 'habits' | 'intake' | 'notes'
 const TABS: { id: Tab; label: string }[] = [
+  { id: 'summary', label: 'Resumen' },
   { id: 'training', label: 'Entrenamiento' },
   { id: 'nutrition', label: 'Nutrición' },
   { id: 'body', label: 'Medidas' },
@@ -26,6 +28,46 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'intake', label: 'Valoración' },
   { id: 'notes', label: 'Notas privadas' },
 ]
+
+function Summary({ clientId }: { clientId: string }) {
+  const { data: sessions = [] } = useSessions(clientId)
+  const { data: assignments = [] } = useRoutineAssignments({ clientId })
+  const { data: measurements = [] } = useMeasurements(clientId)
+  const last28 = sessions.filter((s) => s.performed_on >= toISODate(addDays(new Date(), -28))).length
+  const lastWeight = measurements.find((m) => m.weight_kg != null)
+  const today = toISODate()
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <AdherenceTile assignments={assignments} />
+        <StatTile label="Sesiones (28 días)" value={last28} icon={<Dumbbell className="size-5" />} />
+        <StatTile label="Último peso" value={lastWeight ? formatNumber(lastWeight.weight_kg) : '—'} unit={lastWeight ? 'kg' : undefined} hint={lastWeight && formatDate(lastWeight.measured_on)} icon={<Scale className="size-5" />} />
+        <StatTile label="Rutinas vigentes" value={assignments.filter((a) => isActiveOn(a, today)).length} />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader title="Evolución corporal" />
+          <div className="p-5">
+            <MeasurementChart measurements={measurements} />
+          </div>
+        </Card>
+        <Card>
+          <CardHeader title="Actividad semanal" />
+          <div className="p-5">
+            <ActivityChart sessions={sessions} />
+          </div>
+        </Card>
+      </div>
+      <Card>
+        <CardHeader title="Últimas sesiones" />
+        <div className="px-5">
+          <SessionList sessions={sessions.slice(0, 3)} />
+        </div>
+      </Card>
+    </div>
+  )
+}
 
 function OwnedItemsCard({
   title,
@@ -483,7 +525,7 @@ export default function ClientDetail() {
   const toast = useToast()
   const { data: clients, isLoading } = useMyClients()
   const end = useEndLink()
-  const [tab, setTab] = useState<Tab>('training')
+  const [tab, setTab] = useState<Tab>('summary')
   const link = useMemo(() => clients?.find((c) => c.client_id === clientId), [clients, clientId])
 
   if (isLoading) return <Spinner />
@@ -520,6 +562,7 @@ export default function ClientDetail() {
       <div className="mb-6">
         <Tabs tabs={TABS} value={tab} onChange={setTab} label="Secciones de la ficha" />
       </div>
+      {tab === 'summary' && <Summary clientId={clientId} />}
       {tab === 'training' && <Training clientId={clientId} clientName={link.client.full_name || 'este cliente'} />}
       {tab === 'nutrition' && <Nutrition clientId={clientId} clientName={link.client.full_name || 'este cliente'} />}
       {tab === 'body' && <Body clientId={clientId} />}
