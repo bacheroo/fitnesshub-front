@@ -18,3 +18,9 @@ supabase/.branches
 
 # Caché de Vite
 .vite
+
+# Informes de cobertura
+coverage
+
+# Documentacion de la memoria (no se publica)
+docs/

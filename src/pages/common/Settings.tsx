@@ -6,6 +6,7 @@ import { useAuth, useMe } from '@/auth/AuthProvider'
 import { Alert, Button, Card, CardHeader, Checkbox, Field, Input, Modal, PageHeader } from '@/components/ui'
 import { useToast } from '@/components/ui/toast'
 import { friendlyError } from '@/lib/errors'
+import { exportTables } from '@/lib/export'
 import { toISODate } from '@/lib/format'
 import { supabase } from '@/lib/supabase'
 import { passwordProblem } from '@/pages/auth/password'
@@ -80,30 +81,6 @@ function Preferences() {
   )
 }
 
-const EXPORT_TABLES = [
-  'profiles',
-  'client_intake',
-  'trainer_clients',
-  'body_measurements',
-  'workout_sessions',
-  'session_sets',
-  'meal_logs',
-  'habits',
-  'habit_logs',
-  'routine_assignments',
-  'nutrition_assignments',
-  'feedback_comments',
-  'routines',
-  'routine_days',
-  'routine_exercises',
-  'routine_day_skips',
-  'nutrition_plans',
-  'nutrition_plan_meals',
-  'exercises',
-  'recipes',
-  'invite_codes',
-] as const
-
 function Privacy() {
   const me = useMe()
   const { signOut } = useAuth()
@@ -117,11 +94,11 @@ function Privacy() {
   const exportData = async () => {
     setExporting(true)
     try {
-      // RLS limita cada consulta a los datos accesibles por el usuario.
+      // RLS limita cada consulta a lo accesible; exportTables, a lo que es del propio usuario.
       const out: Record<string, unknown> = { exported_at: new Date().toISOString(), user_id: me.id }
-      for (const table of EXPORT_TABLES) {
+      for (const { table, column } of exportTables(me.role)) {
         let q = supabase.from(table).select('*')
-        if (table === 'exercises' || table === 'recipes') q = q.eq('owner_id', me.id)
+        if (column) q = q.eq(column, me.id)
         const { data, error } = await q
         if (error) throw error
         out[table] = data
