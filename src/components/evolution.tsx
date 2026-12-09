@@ -1,9 +1,9 @@
-import { Minus as Flat, Trash2, TrendingDown, TrendingUp } from 'lucide-react'
+import { CalendarCheck, TrendingDown, TrendingUp, Minus as Flat, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { SessionWithSets } from '@/api/training'
-import { Button, EmptyState, IconButton, Select } from '@/components/ui'
-import { movingAverage, weeklyTrend } from '@/lib/analytics'
+import { Button, EmptyState, IconButton, Select, StatTile } from '@/components/ui'
+import { adherence, movingAverage, sessionsPerWeek, weeklyTrend, type AdherenceAssignment } from '@/lib/analytics'
 import { MEAL_TYPES, MEASUREMENT_FIELDS, type MeasurementKey } from '@/lib/constants'
 import { formatDate, formatNumber, formatShort, setLabel } from '@/lib/format'
 import type { BodyMeasurement, MealLog } from '@/lib/types'
@@ -74,6 +74,37 @@ export function MeasurementChart({
         </ResponsiveContainer>
       </div>
       {!compact && <p className="mt-2 text-xs text-muted">La línea gruesa es la media móvil de los últimos 3 registros: refleja la tendencia mejor que un valor aislado.</p>}
+    </div>
+  )
+}
+
+/** Adherencia de las últimas 4 semanas. */
+export function AdherenceTile({ assignments, label = 'Adherencia (4 sem.)' }: { assignments: AdherenceAssignment[]; label?: string }) {
+  const adh = adherence(assignments)
+  return (
+    <StatTile
+      label={label}
+      value={adh.pct ?? '—'}
+      unit={adh.pct !== null ? '%' : undefined}
+      hint={adh.planned ? `${adh.done} de ${adh.planned} ${adh.planned === 1 ? 'sesión' : 'sesiones'}` : 'Aún no ha terminado ninguna semana'}
+      icon={<CalendarCheck className="size-5" />}
+    />
+  )
+}
+
+export function ActivityChart({ sessions }: { sessions: SessionWithSets[] }) {
+  const data = sessionsPerWeek(sessions).map((b) => ({ ...b, label: formatShort(b.from) }))
+  return (
+    <div className="h-52" role="img" aria-label="Sesiones de entrenamiento por semana">
+      <ResponsiveContainer>
+        <BarChart data={data} margin={{ left: -24, right: 8, top: 8 }}>
+          <CartesianGrid stroke="var(--color-line)" vertical={false} />
+          <XAxis dataKey="label" tick={axis} />
+          <YAxis tick={axis} allowDecimals={false} />
+          <Tooltip formatter={(v: number) => [v, 'Sesiones']} labelFormatter={(l) => `Semana del ${l}`} contentStyle={{ borderRadius: 12 }} />
+          <Bar dataKey="count" fill="var(--color-brand-600)" radius={[6, 6, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
     </div>
   )
 }

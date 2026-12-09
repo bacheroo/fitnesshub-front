@@ -11,13 +11,13 @@ const ResetPassword = lazy(() => import('@/pages/auth/ResetPassword'))
 const Legal = lazy(() => import('@/pages/auth/Legal'))
 
 const Onboarding = lazy(() => import('@/pages/common/Onboarding'))
-const Home = lazy(() => import('@/pages/Home'))
 const ProfilePage = lazy(() => import('@/pages/common/Profile'))
 const SettingsPage = lazy(() => import('@/pages/common/Settings'))
 const ExerciseDetail = lazy(() => import('@/pages/common/ExerciseDetail'))
 const RecipeDetail = lazy(() => import('@/pages/common/RecipeDetail'))
 const NotFound = lazy(() => import('@/pages/common/NotFound'))
 
+const TrainerDashboard = lazy(() => import('@/pages/trainer/Dashboard'))
 const ClientList = lazy(() => import('@/pages/trainer/ClientList'))
 const ClientDetail = lazy(() => import('@/pages/trainer/ClientDetail'))
 const RoutineList = lazy(() => import('@/pages/trainer/RoutineList'))
@@ -27,6 +27,7 @@ const PlanList = lazy(() => import('@/pages/trainer/PlanList'))
 const PlanEditor = lazy(() => import('@/pages/trainer/PlanEditor'))
 const RecipeLibrary = lazy(() => import('@/pages/trainer/RecipeLibrary'))
 
+const ClientDashboard = lazy(() => import('@/pages/client/Dashboard'))
 const MyRoutines = lazy(() => import('@/pages/client/MyRoutines'))
 const RoutineView = lazy(() => import('@/pages/client/RoutineView'))
 const WorkoutLogger = lazy(() => import('@/pages/client/WorkoutLogger'))
@@ -70,7 +71,7 @@ function AppRoutes() {
     return (
       <Routes>
         <Route element={<AppShell />}>
-          <Route index element={<Home />} />
+          <Route index element={<TrainerDashboard />} />
           <Route path="clientes" element={<ClientList />} />
           <Route path="clientes/:clientId" element={<ClientDetail />} />
           <Route path="rutinas" element={<RoutineList />} />
@@ -93,7 +94,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<Home />} />
+        <Route index element={<ClientDashboard />} />
         <Route path="entrenar" element={<MyRoutines />} />
         <Route path="entrenar/:assignmentId" element={<RoutineView />} />
         <Route path="entrenar/:assignmentId/sesion/:dayId" element={<WorkoutLogger />} />
