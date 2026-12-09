@@ -1,7 +1,25 @@
 import { clsx } from 'clsx'
-import { BookOpen, ClipboardList, Dumbbell, History, Home, ListChecks, LogOut, Menu, Ruler, Salad, Settings, User, Users, X, type LucideIcon } from 'lucide-react'
+import {
+  BookOpen,
+  ClipboardList,
+  Dumbbell,
+  History,
+  Home,
+  ListChecks,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Ruler,
+  Salad,
+  Settings,
+  User,
+  Users,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useFeedbackUnread } from '@/api/feedback'
 import { useAuth, useMe } from '@/auth/AuthProvider'
 import { Avatar } from '@/components/ui'
 import { Logo } from './Logo'
@@ -13,14 +31,14 @@ interface NavItem {
   mobile?: boolean
 }
 
-// El menú crece a medida que se añaden secciones.
 const TRAINER_NAV: NavItem[] = [
   { to: '/', label: 'Inicio', icon: Home, mobile: true },
   { to: '/clientes', label: 'Clientes', icon: Users, mobile: true },
   { to: '/rutinas', label: 'Rutinas', icon: ClipboardList, mobile: true },
-  { to: '/ejercicios', label: 'Ejercicios', icon: Dumbbell, mobile: true },
+  { to: '/ejercicios', label: 'Ejercicios', icon: Dumbbell },
   { to: '/nutricion', label: 'Nutrición', icon: Salad, mobile: true },
   { to: '/recetas', label: 'Recetas', icon: BookOpen },
+  { to: '/feedback', label: 'Feedback', icon: MessageSquare, mobile: true },
 ]
 
 const CLIENT_NAV: NavItem[] = [
@@ -28,6 +46,7 @@ const CLIENT_NAV: NavItem[] = [
   { to: '/entrenar', label: 'Entrenar', icon: Dumbbell, mobile: true },
   { to: '/nutricion', label: 'Nutrición', icon: Salad, mobile: true },
   { to: '/medidas', label: 'Medidas', icon: Ruler, mobile: true },
+  { to: '/feedback', label: 'Feedback', icon: MessageSquare, mobile: true },
   { to: '/habitos', label: 'Hábitos', icon: ListChecks },
   { to: '/historial', label: 'Historial', icon: History },
 ]
@@ -37,7 +56,17 @@ const ACCOUNT_NAV: NavItem[] = [
   { to: '/configuracion', label: 'Configuración', icon: Settings },
 ]
 
-function SideLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+function UnreadBadge({ count, className }: { count: number; className?: string }) {
+  if (!count) return null
+  return (
+    <span className={clsx('inline-flex min-w-5 items-center justify-center rounded-full bg-accent-500 px-1.5 text-xs font-bold text-white', className)}>
+      {count}
+      <span className="sr-only"> sin leer</span>
+    </span>
+  )
+}
+
+function SideLink({ item, onNavigate, unread = 0 }: { item: NavItem; onNavigate?: () => void; unread?: number }) {
   const Icon = item.icon
   return (
     <NavLink
@@ -53,6 +82,7 @@ function SideLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void
     >
       <Icon className="size-5" aria-hidden />
       {item.label}
+      <UnreadBadge count={unread} className="ml-auto" />
     </NavLink>
   )
 }
@@ -64,7 +94,13 @@ export function AppShell() {
   const location = useLocation()
   const nav = me.role === 'trainer' ? TRAINER_NAV : CLIENT_NAV
 
-  useEffect(() => setMenuOpen(false), [location.pathname])
+  // Sin tiempo real: el contador se actualiza al navegar y al volver a la pestaña.
+  const { data: unread = 0, refetch: refetchUnread } = useFeedbackUnread(me.id)
+
+  useEffect(() => {
+    setMenuOpen(false)
+    refetchUnread()
+  }, [location.pathname, refetchUnread])
 
   const sidebar = (onNavigate?: () => void) => (
     <div className="flex h-full flex-col">
@@ -73,7 +109,7 @@ export function AppShell() {
       </div>
       <nav aria-label="Principal" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
         {nav.map((item) => (
-          <SideLink key={item.to} item={item} onNavigate={onNavigate} />
+          <SideLink key={item.to} item={item} onNavigate={onNavigate} unread={item.to === '/feedback' ? unread : 0} />
         ))}
         <div className="my-3 border-t border-line" />
         {ACCOUNT_NAV.map((item) => (
@@ -146,7 +182,7 @@ export function AppShell() {
       {/* Móvil: barra inferior */}
       <nav
         aria-label="Accesos rápidos"
-        className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {nav
           .filter((i) => i.mobile)
@@ -159,12 +195,13 @@ export function AppShell() {
                 end={item.to === '/'}
                 className={({ isActive }) =>
                   clsx(
-                    'relative flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[0.7rem] font-semibold',
+                    'relative flex flex-col items-center gap-0.5 py-2.5 text-[0.7rem] font-semibold',
                     isActive ? 'text-brand-700' : 'text-muted',
                   )
                 }
               >
                 <Icon className="size-5" aria-hidden />
+                {item.to === '/feedback' && <UnreadBadge count={unread} className="absolute top-1 left-1/2 ml-1" />}
                 {item.label}
               </NavLink>
             )
