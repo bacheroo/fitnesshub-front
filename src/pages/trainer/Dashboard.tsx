@@ -1,6 +1,7 @@
-import { AlertCircle, CalendarCheck, ClipboardList, Dumbbell, Plus, Ruler, Salad, Users } from 'lucide-react'
+import { AlertCircle, CalendarCheck, ChevronRight, ClipboardList, Dumbbell, MessageSquare, Plus, Ruler, Salad, Users } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { usePendingReplies } from '@/api/feedback'
 import { useClientsOverview } from '@/api/overview'
 import { useMyClients } from '@/api/people'
 import { useMe } from '@/auth/AuthProvider'
@@ -8,7 +9,7 @@ import { InviteCard } from '@/components/InviteCard'
 import { Avatar, ButtonLink, Card, CardHeader, EmptyState, PageHeader, Spinner, StatTile } from '@/components/ui'
 import { adherence, isActiveOn } from '@/lib/analytics'
 import { MEAL_TYPES } from '@/lib/constants'
-import { daysBetween, formatDate, formatLong, startOfWeek, toISODate } from '@/lib/format'
+import { daysBetween, formatDate, formatLong, formatShort, startOfWeek, toISODate } from '@/lib/format'
 
 interface Task {
   clientId: string
@@ -21,6 +22,7 @@ export default function TrainerDashboard() {
   const { data: clients, isLoading } = useMyClients()
   const ids = useMemo(() => (clients ?? []).map((c) => c.client_id), [clients])
   const { data: ov } = useClientsOverview(ids)
+  const { data: pending = [] } = usePendingReplies(me.id, ids.length > 0)
   const today = toISODate()
   const nameOf = (id: string) => clients?.find((c) => c.client_id === id)?.client.full_name || 'Cliente'
 
@@ -104,6 +106,39 @@ export default function TrainerDashboard() {
             <StatTile label="Tareas pendientes" value={tasks.length} icon={<ClipboardList className="size-5" />} />
           </div>
 
+          {pending.length > 0 && (
+            <Card>
+              <CardHeader
+                title={`Comentarios por responder (${pending.length})`}
+                subtitle="Tus clientes están esperando tu respuesta."
+                action={
+                  <ButtonLink to="/feedback" variant="ghost" size="sm">
+                    <MessageSquare className="size-4" /> Ir a Feedback
+                  </ButtonLink>
+                }
+              />
+              <ul className="divide-y divide-line px-5 pb-2">
+                {pending.slice(0, 5).map((p) => (
+                  <li key={`${p.type}-${p.targetId}`}>
+                    <Link
+                      to={`/feedback?cliente=${p.clientId}&tab=${p.type}&hilo=${p.targetId}`}
+                      className="flex items-center gap-3 py-3"
+                    >
+                      <Avatar name={nameOf(p.clientId)} size="sm" />
+                      <span className="min-w-0 flex-1 text-sm">
+                        <span className="block text-xs text-muted">
+                          <strong className="text-ink">{nameOf(p.clientId)}</strong> · {p.context} · {formatShort(p.createdAt)}
+                        </span>
+                        <span className="block truncate">{p.content}</span>
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {pending.length > 5 && <p className="px-5 pb-4 text-xs text-muted">Y {pending.length - 5} más en Feedback.</p>}
+            </Card>
+          )}
 
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>

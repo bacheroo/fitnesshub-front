@@ -1,16 +1,16 @@
 import { clsx } from 'clsx'
-import { Check, ChevronRight, Circle, Dumbbell, Link2, ListChecks, Play, Ruler, Salad, Scale, Trophy } from 'lucide-react'
+import { Check, ChevronRight, Circle, Dumbbell, Link2, ListChecks, MessageSquare, Play, Ruler, Salad, Scale, Trophy } from 'lucide-react'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { nextTrainings, useActiveRoutines, useCurrentPlan } from '@/api/client'
 import { useMealLogs } from '@/api/nutrition'
-import { useMyTrainer } from '@/api/people'
+import { useComments, useMyTrainer } from '@/api/people'
 import { useHabitLogs, useHabits, useMeasurements, weeklyMeasures } from '@/api/tracking'
 import { useSessions } from '@/api/training'
 import { useMe } from '@/auth/AuthProvider'
 import { Alert, ButtonLink, Card, Spinner } from '@/components/ui'
 import { WEEKDAYS_LONG } from '@/lib/constants'
-import { formatLong, formatNumber, formatShort, isoWeekday, toISODate } from '@/lib/format'
+import { formatDate, formatLong, formatNumber, formatShort, isoWeekday, toISODate } from '@/lib/format'
 import { daySets } from '@/lib/mesocycle'
 
 // Las gráficas se cargan aparte para que lo de hoy aparezca enseguida.
@@ -46,6 +46,7 @@ export default function ClientDashboard() {
   const { data: sessions = [], isLoading: loadingSessions } = useSessions(me.id)
   const { data: meals = [] } = useMealLogs(me.id, { from: todayIso })
   const { data: measurements = [], isLoading: loadingMeasurements } = useMeasurements(me.id)
+  const { data: comments = [] } = useComments(me.id)
   const { data: habits = [] } = useHabits(me.id)
   const { data: habitLogs = [] } = useHabitLogs(me.id, todayIso)
 
@@ -58,6 +59,7 @@ export default function ClientDashboard() {
   const plan = current?.plan
   const activeHabits = habits.filter((h) => h.active)
   const habitsDone = activeHabits.filter((h) => habitLogs.some((l) => l.habit_id === h.id && l.logged_on === todayIso)).length
+  const lastComment = comments.filter((c) => c.author_id !== me.id).at(-1)
   const firstName = me.full_name.split(' ')[0]
 
   return (
@@ -177,6 +179,16 @@ export default function ClientDashboard() {
         </Card>
       </div>
 
+      {lastComment && (
+        <Link to="/feedback" className="mb-10 flex items-start gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4 transition-colors hover:border-brand-200">
+          <MessageSquare className="mt-0.5 size-5 shrink-0 text-brand-700" aria-hidden />
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="block text-xs text-muted">Último comentario de tu entrenador/a · {formatDate(lastComment.created_at)}</span>
+            {lastComment.content}
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
+        </Link>
+      )}
 
       <section aria-labelledby="evolucion-title">
         <h2 id="evolucion-title" className="mb-3 text-lg font-bold">

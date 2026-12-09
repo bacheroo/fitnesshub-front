@@ -1,4 +1,4 @@
-import { Check, Dumbbell, FileStack, Lock, Pencil, Plus, Scale, SkipForward, Trash2, Undo2, Unlink } from 'lucide-react'
+import { Check, Dumbbell, FileStack, Lock, MessageSquare, Pencil, Plus, Scale, SkipForward, Trash2, Undo2, Unlink } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMealLogs, usePlans } from '@/api/nutrition'
@@ -221,7 +221,14 @@ function Training({ clientId, clientName }: { clientId: string; clientName: stri
         </div>
       </Card>
       <Card>
-        <CardHeader title="Sesiones registradas" />
+        <CardHeader
+          title="Sesiones registradas"
+          action={
+            <ButtonLink to={`/feedback?cliente=${clientId}`} variant="ghost" size="sm">
+              <MessageSquare className="size-4" /> Comentar en Feedback
+            </ButtonLink>
+          }
+        />
         <div className="px-5">
           <SessionList sessions={sessions} />
         </div>

@@ -322,6 +322,7 @@ export function useSessions(clientId: string | undefined, opts: { from?: string;
 /** Las sesiones determinan el progreso del mesociclo: hay que refrescar también sus vistas. */
 function invalidateSessions(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['sessions'] })
+  qc.invalidateQueries({ queryKey: ['feedback'] })
   qc.invalidateQueries({ queryKey: ['routine-assignments'] })
   qc.invalidateQueries({ queryKey: ['routines'] })
   qc.invalidateQueries({ queryKey: ['routine'] })
