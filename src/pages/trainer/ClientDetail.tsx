@@ -3,25 +3,26 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMealLogs, usePlans } from '@/api/nutrition'
 import { useAddTrainerNote, useClientProfile, useDeleteTrainerNote, useEndLink, useIntake, useMyClients, useTrainerNotes } from '@/api/people'
-import { useMeasurements, weeklyMeasures } from '@/api/tracking'
+import { useDeleteHabit, useHabitLogs, useHabits, useMeasurements, useSaveHabit, weeklyMeasures } from '@/api/tracking'
 import { useRoutines, useSessions, useSkipDay, useUndoSkip, type TrainerRoutine } from '@/api/training'
 import { useMe } from '@/auth/AuthProvider'
 import { MealLogList, MeasurementChart, MeasurementList, SessionList, VolumeChart } from '@/components/evolution'
+import { HabitWeekGrid } from '@/components/habits'
 import { MacroProgress } from '@/components/nutrition'
 import { FromTemplateModal, ScheduleBadge, scheduleState } from '@/components/ownership'
-import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, ErrorState, IconButton, PageHeader, Spinner, Tabs, Textarea } from '@/components/ui'
+import { Avatar, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, ErrorState, Field, IconButton, Input, PageHeader, Select, Spinner, Tabs, Textarea } from '@/components/ui'
 import { useToast } from '@/components/ui/toast'
 import { EXPERIENCE, GOALS, SEX_LABELS } from '@/lib/constants'
 import { friendlyError } from '@/lib/errors'
-import { addDays, formatDate, formatShort, toISODate } from '@/lib/format'
+import { addDays, formatDate, formatShort, startOfWeek, toISODate } from '@/lib/format'
 import { daysLabel, mesoProgress, mesoSize } from '@/lib/mesocycle'
 
-// La pestaña de hábitos se añadirá con su módulo.
-type Tab = 'training' | 'nutrition' | 'body' | 'intake' | 'notes'
+type Tab = 'training' | 'nutrition' | 'body' | 'habits' | 'intake' | 'notes'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'training', label: 'Entrenamiento' },
   { id: 'nutrition', label: 'Nutrición' },
   { id: 'body', label: 'Medidas' },
+  { id: 'habits', label: 'Hábitos' },
   { id: 'intake', label: 'Valoración' },
   { id: 'notes', label: 'Notas privadas' },
 ]
@@ -291,6 +292,100 @@ function Body({ clientId }: { clientId: string }) {
   )
 }
 
+function Habits({ clientId }: { clientId: string }) {
+  const me = useMe()
+  const toast = useToast()
+  const { data: habits = [] } = useHabits(clientId)
+  const [weekOffset, setWeekOffset] = useState(0)
+  const weekStart = startOfWeek(addDays(new Date(), weekOffset * 7))
+  const { data: logs = [] } = useHabitLogs(clientId, toISODate(weekStart))
+  const save = useSaveHabit()
+  const del = useDeleteHabit()
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [target, setTarget] = useState('7')
+
+  const onCreate = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!title.trim()) return
+    try {
+      await save.mutateAsync({ trainer_id: me.id, client_id: clientId, title: title.trim(), description: description.trim() || null, target_per_week: Number(target), active: true })
+      setTitle('')
+      setDescription('')
+      toast.success('Hábito creado')
+    } catch (err) {
+      toast.error(err)
+    }
+  }
+
+  const active = habits.filter((h) => h.active)
+  return (
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader
+          title="Cumplimiento semanal"
+          action={
+            <div className="flex gap-1">
+              <Button variant="secondary" size="sm" onClick={() => setWeekOffset(weekOffset - 1)}>
+                Anterior
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setWeekOffset(weekOffset + 1)} disabled={weekOffset >= 0}>
+                Siguiente
+              </Button>
+            </div>
+          }
+        />
+        <div className="p-5">
+          {active.length ? <HabitWeekGrid clientId={clientId} habits={active} logs={logs} weekStart={weekStart} /> : <p className="text-sm text-muted">Sin hábitos activos.</p>}
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Gestionar hábitos" />
+        <form onSubmit={onCreate} className="grid gap-3 border-b border-line p-5 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end">
+          <Field label="Hábito">{(p) => <Input {...p} placeholder="Ej.: Beber 2 L de agua" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>
+          <Field label="Detalle" optional>
+            {(p) => <Input {...p} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />}
+          </Field>
+          <Field label="Objetivo semanal">
+            {(p) => (
+              <Select {...p} value={target} onChange={(e) => setTarget(e.target.value)}>
+                {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                  <option key={n} value={n}>
+                    {n} {n === 1 ? 'día' : 'días'}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Button type="submit" loading={save.isPending} disabled={!title.trim()}>
+            Añadir
+          </Button>
+        </form>
+        <ul className="divide-y divide-line px-5">
+          {habits.map((h) => (
+            <li key={h.id} className="flex items-center gap-3 py-3">
+              <div className="min-w-0 flex-1">
+                <p className={h.active ? 'font-semibold' : 'font-semibold text-muted line-through'}>{h.title}</p>
+                <p className="text-xs text-muted">Objetivo: {h.target_per_week} {h.target_per_week === 1 ? 'día' : 'días'}/semana</p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => save.mutate({ ...h, active: !h.active }, { onError: (e) => toast.error(e) })}>
+                {h.active ? 'Pausar' : 'Reactivar'}
+              </Button>
+              <IconButton
+                label={`Eliminar ${h.title}`}
+                onClick={() => confirm('Se eliminará el hábito y su historial. ¿Continuar?') && del.mutate(h.id, { onError: (e) => toast.error(e) })}
+              >
+                <Trash2 className="size-4" />
+              </IconButton>
+            </li>
+          ))}
+          {!habits.length && <li className="py-4 text-sm text-muted">Todavía no hay hábitos.</li>}
+        </ul>
+      </Card>
+    </div>
+  )
+}
+
 function Intake({ clientId }: { clientId: string }) {
   const { data: intake, isLoading } = useIntake(clientId)
   const { data: profile } = useClientProfile(clientId)
@@ -428,6 +523,7 @@ export default function ClientDetail() {
       {tab === 'training' && <Training clientId={clientId} clientName={link.client.full_name || 'este cliente'} />}
       {tab === 'nutrition' && <Nutrition clientId={clientId} clientName={link.client.full_name || 'este cliente'} />}
       {tab === 'body' && <Body clientId={clientId} />}
+      {tab === 'habits' && <Habits clientId={clientId} />}
       {tab === 'intake' && <Intake clientId={clientId} />}
       {tab === 'notes' && <Notes clientId={clientId} />}
     </>
