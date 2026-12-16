@@ -458,16 +458,36 @@ export function Modal({
   size?: 'md' | 'lg'
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const trigger = useRef<Element | null>(null)
+  const titleId = useId()
+
+  // Al cerrar, el foco vuelve al control que abrió la ventana.
+  const restoreFocus = () => {
+    const el = trigger.current
+    if (el instanceof HTMLElement && el.isConnected) el.focus()
+  }
+
   useEffect(() => {
     const d = ref.current
     if (!d) return
-    if (open && !d.open) d.showModal()
-    if (!open && d.open) d.close()
+    if (open && !d.open) {
+      trigger.current = document.activeElement
+      d.showModal()
+    }
+    if (!open && d.open) {
+      d.close()
+      restoreFocus()
+      trigger.current = null
+    }
   }, [open])
+
+  // Muchas ventanas se cierran desmontándose, sin pasar por open = false.
+  useEffect(() => restoreFocus, [])
 
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       onClose={onClose}
       onCancel={(e) => {
         e.preventDefault()
@@ -481,7 +501,9 @@ export function Modal({
       {open && (
         <div className="flex max-h-[90dvh] flex-col">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
-            <h2 className="text-lg font-bold">{title}</h2>
+            <h2 id={titleId} className="text-lg font-bold">
+              {title}
+            </h2>
             <IconButton label="Cerrar" onClick={onClose}>
               <X className="size-5" />
             </IconButton>

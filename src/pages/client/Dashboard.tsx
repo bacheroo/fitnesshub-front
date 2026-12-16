@@ -42,13 +42,16 @@ export default function ClientDashboard() {
   const todayIso = toISODate(today)
   const { data: trainer, isLoading: loadingTrainer } = useMyTrainer(me.id)
   const { active, data: assignments = [], isLoading } = useActiveRoutines(me.id)
-  const { current } = useCurrentPlan(me.id)
+  const { current, isLoading: loadingPlan } = useCurrentPlan(me.id)
   const { data: sessions = [], isLoading: loadingSessions } = useSessions(me.id)
   const { data: meals = [] } = useMealLogs(me.id, { from: todayIso })
   const { data: measurements = [], isLoading: loadingMeasurements } = useMeasurements(me.id)
-  const { data: comments = [] } = useComments(me.id)
-  const { data: habits = [] } = useHabits(me.id)
+  const { data: comments = [], isLoading: loadingComments } = useComments(me.id)
+  const { data: habits = [], isLoading: loadingHabits } = useHabits(me.id)
   const { data: habitLogs = [] } = useHabitLogs(me.id, todayIso)
+
+  // La evolución espera a lo de arriba para que no se desplace al cargar.
+  const loadingTop = loadingTrainer || isLoading || loadingPlan || loadingComments || loadingHabits
 
   const trainings = nextTrainings(active)
   const plannedPerWeek = active.reduce((a, r) => a + r.routine.days.length, 0)
@@ -115,7 +118,7 @@ export default function ClientDashboard() {
                         </p>
                       </div>
                       <ButtonLink to={`/entrenar/${a.id}/sesion/${day.id}`} size="lg" variant={doneToday ? 'secondary' : 'primary'}>
-                        <Play className="size-4" /> Empezar
+                        <Play className="size-4" /> Empezar <span className="sr-only">entrenamiento</span>
                       </ButtonLink>
                     </>
                   ) : (
@@ -190,18 +193,20 @@ export default function ClientDashboard() {
         </Link>
       )}
 
-      <section aria-labelledby="evolucion-title">
-        <h2 id="evolucion-title" className="mb-3 text-lg font-bold">
-          Tu evolución
-        </h2>
-        {loadingSessions || loadingMeasurements ? (
-          <Spinner />
-        ) : (
-          <Suspense fallback={<Spinner />}>
-            <ClientEvolution clientId={me.id} sessions={sessions} measurements={measurements} assignments={assignments} plannedPerWeek={plannedPerWeek} />
-          </Suspense>
-        )}
-      </section>
+      {!loadingTop && (
+        <section aria-labelledby="evolucion-title">
+          <h2 id="evolucion-title" className="mb-3 text-lg font-bold">
+            Tu evolución
+          </h2>
+          {loadingSessions || loadingMeasurements ? (
+            <Spinner />
+          ) : (
+            <Suspense fallback={<Spinner />}>
+              <ClientEvolution clientId={me.id} sessions={sessions} measurements={measurements} assignments={assignments} plannedPerWeek={plannedPerWeek} />
+            </Suspense>
+          )}
+        </section>
+      )}
     </>
   )
 }

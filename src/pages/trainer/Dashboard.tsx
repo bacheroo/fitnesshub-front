@@ -21,8 +21,8 @@ export default function TrainerDashboard() {
   const me = useMe()
   const { data: clients, isLoading } = useMyClients()
   const ids = useMemo(() => (clients ?? []).map((c) => c.client_id), [clients])
-  const { data: ov } = useClientsOverview(ids)
-  const { data: pending = [] } = usePendingReplies(me.id, ids.length > 0)
+  const { data: ov, isLoading: loadingOverview } = useClientsOverview(ids)
+  const { data: pending = [], isLoading: loadingPending } = usePendingReplies(me.id, ids.length > 0)
   const today = toISODate()
   const nameOf = (id: string) => clients?.find((c) => c.client_id === id)?.client.full_name || 'Cliente'
 
@@ -83,7 +83,7 @@ export default function TrainerDashboard() {
         }
       />
 
-      {isLoading ? (
+      {isLoading || loadingOverview || loadingPending ? (
         <Spinner />
       ) : !clients?.length ? (
         <div className="flex flex-col gap-6">

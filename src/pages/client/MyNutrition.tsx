@@ -161,6 +161,16 @@ export default function MyNutrition() {
     }
   }
 
+  // Se espera al plan para mostrar la página completa, sin saltos de contenido.
+  if (isLoading) {
+    return (
+      <>
+        <PageHeader title="Nutrición" />
+        <Spinner />
+      </>
+    )
+  }
+
   return (
     <>
       <PageHeader
@@ -185,9 +195,7 @@ export default function MyNutrition() {
 
       <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="flex flex-col gap-6">
-          {isLoading ? (
-            <Spinner />
-          ) : !plan ? (
+          {!plan ? (
             <Card>
               <EmptyState icon={<Salad className="size-6" />} title="Sin plan nutricional asignado" description="Puedes registrar igualmente lo que comes; tu entrenador/a lo verá." />
             </Card>

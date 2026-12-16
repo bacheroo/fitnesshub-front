@@ -169,7 +169,7 @@ export default function RoutineView() {
                     {day.id === progress.nextDay ? 'Siguiente entrenamiento' : 'Pendiente'}: {day.name}
                   </p>
                   <ButtonLink to={sessionHref} size="lg">
-                    <Play className="size-4" /> Empezar
+                    <Play className="size-4" /> Empezar <span className="sr-only">entrenamiento</span>
                   </ButtonLink>
                 </>
               ) : (

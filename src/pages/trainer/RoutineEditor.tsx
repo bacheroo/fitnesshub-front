@@ -632,16 +632,16 @@ export default function RoutineEditor() {
                       on ? 'border-brand-700 bg-brand-700 text-white' : 'border-line bg-surface hover:border-brand-200',
                     )}
                   >
-                    {d.weekday && <span className={clsx('rounded-md px-1.5 text-xs', on ? 'bg-white/20' : 'bg-canvas text-muted')}>{WEEKDAYS[d.weekday - 1]}</span>}
+                    {d.weekday && <span className={clsx('rounded-md px-1.5 text-xs', on ? 'bg-black/20' : 'bg-canvas text-muted')}>{WEEKDAYS[d.weekday - 1]}</span>}
                     {d.name}
                     <span className={clsx('text-xs font-normal', on ? 'text-white/80' : 'text-muted')}>{d.items.length}</span>
                   </button>
                 )
               })}
-              <Button variant="ghost" size="sm" onClick={addDay} disabled={days.length >= 7}>
-                <Plus className="size-4" /> Añadir día
-              </Button>
             </div>
+            <Button variant="ghost" size="sm" onClick={addDay} disabled={days.length >= 7}>
+              <Plus className="size-4" /> Añadir día
+            </Button>
           </div>
 
           {active && (
@@ -726,7 +726,7 @@ export default function RoutineEditor() {
                                 aria-label={`Descanso de ${it.exercise.name}`}
                                 value={it.rest_seconds}
                                 onChange={(e) => updateItem(it.key, (x) => ({ ...x, rest_seconds: e.target.value }))}
-                                className="h-8 w-auto py-0 text-xs"
+                                className="h-8 w-24! shrink-0 px-2! py-0 text-xs"
                               >
                                 {REST_OPTIONS.map((s) => (
                                   <option key={s} value={s}>
@@ -734,16 +734,17 @@ export default function RoutineEditor() {
                                   </option>
                                 ))}
                               </Select>
-                              <IconButton label={`Nota para ${it.exercise.name}`} onClick={() => updateItem(it.key, (x) => ({ ...x, showNotes: !x.showNotes }))}>
+                              <IconButton className="size-7! shrink-0" label={`Nota para ${it.exercise.name}`} onClick={() => updateItem(it.key, (x) => ({ ...x, showNotes: !x.showNotes }))}>
                                 <MessageSquareText className={clsx('size-4', it.notes && 'text-brand-700')} />
                               </IconButton>
-                              <IconButton label="Subir" onClick={() => moveItem(i, -1)} disabled={i === 0}>
+                              <IconButton className="size-7! shrink-0" label="Subir" onClick={() => moveItem(i, -1)} disabled={i === 0}>
                                 <ArrowUp className="size-4" />
                               </IconButton>
-                              <IconButton label="Bajar" onClick={() => moveItem(i, 1)} disabled={i === active.items.length - 1}>
+                              <IconButton className="size-7! shrink-0" label="Bajar" onClick={() => moveItem(i, 1)} disabled={i === active.items.length - 1}>
                                 <ArrowDown className="size-4" />
                               </IconButton>
                               <IconButton
+                                className="size-7! shrink-0"
                                 label={`Quitar ${it.exercise.name}`}
                                 onClick={() => updateDay(active.key, (d) => ({ ...d, items: d.items.filter((x) => x.key !== it.key) }))}
                               >
