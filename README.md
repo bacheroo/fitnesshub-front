@@ -27,11 +27,39 @@ registro de comidas, peso diario y medidas semanales, hábitos, evolución con g
 
 ## Puesta en marcha
 
-```bash
-npm install
-cp .env.example .env.local   # y rellena las variables
-npm run dev
-```
+Aplicación publicada: <https://fitnesshub-pi.vercel.app>
+
+### Requisitos
+
+Todo lo necesario es gratuito:
+
+- [Node.js](https://nodejs.org) 22 o superior (incluye npm)
+- [Git](https://git-scm.com), o el código descargado en un ZIP
+- Una cuenta de [Supabase](https://supabase.com) (sirve el plan gratuito)
+
+### Instalación en local
+
+1. Descarga el proyecto e instala las dependencias:
+
+   ```bash
+   git clone https://github.com/bacheroo/fitnesshub-front.git
+   cd fitnesshub-front
+   npm install
+   ```
+
+2. Crea un proyecto nuevo en Supabase. En **SQL Editor**, ejecuta uno a uno y por orden de nombre los ficheros de
+   `supabase/migrations/`. Crean las tablas, las políticas de seguridad y el catálogo de ejercicios y recetas.
+3. En **Authentication → URL Configuration**, añade `http://localhost:5173/**` a *Redirect URLs*.
+4. Para probar en local sin depender del correo, puedes desactivar **Confirm email** en el proveedor *Email* de
+   **Authentication**. Déjalo activado en producción.
+5. Copia `.env.example` como `.env.local` y rellena las dos variables de la tabla siguiente.
+6. Arranca la aplicación y abre <http://localhost:5173>:
+
+   ```bash
+   npm run dev
+   ```
+
+7. Crea una cuenta de entrenador/a y otra de cliente, y vincúlalas con el código de invitación.
 
 Variables (`.env.local`, nunca se suben al repositorio):
 
@@ -39,6 +67,12 @@ Variables (`.env.local`, nunca se suben al repositorio):
 | --- | --- |
 | `VITE_SUPABASE_URL` | URL del proyecto Supabase |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave **publicable** (nunca la `service_role`) |
+
+### Publicación
+
+`npm run build` genera la versión de producción en `dist/` y `npm run preview` permite probarla. En Vercel basta con
+importar el repositorio y definir las dos variables: `vercel.json` ya incluye la redirección de rutas y las
+cabeceras de seguridad. En otro servidor hay que redirigir todas las rutas a `index.html`.
 
 Scripts: `npm run dev`, `npm run build`, `npm run lint`, `npm run typecheck`, `npm test` y
 `npm run test:coverage`.
@@ -82,7 +116,7 @@ Las migraciones versionadas están en `supabase/migrations/` y se aplican en ord
   cada rol y deshace todo con `ROLLBACK`. Se ejecuta desde el SQL Editor de Supabase; todas las filas deben
   devolver `ok = true`.
 
-### Configuración pendiente en el panel de Supabase
+### Configuración de Supabase en producción
 
 - **Authentication → URL Configuration:** *Site URL* con el dominio de producción y, en *Redirect URLs*,
   `http://localhost:5173/**` y el dominio de producción, para los enlaces de confirmación y recuperación.
