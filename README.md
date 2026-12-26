@@ -129,3 +129,7 @@ Las migraciones versionadas están en `supabase/migrations/` y se aplican en ord
 Las medidas son opcionales, no hay objetivos de peso por defecto, las gráficas priorizan la tendencia (media
 móvil) frente a valores aislados y el cliente puede ocultar las calorías. Los datos de salud requieren
 consentimiento explícito en el onboarding y pueden exportarse o eliminarse desde Configuración.
+
+## Licencia
+
+El código se distribuye con licencia MIT. El texto completo está en el fichero [LICENSE](LICENSE).
